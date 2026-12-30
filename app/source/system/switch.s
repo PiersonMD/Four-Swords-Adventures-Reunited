@@ -92,7 +92,11 @@ hostCall:
 # oldMovie: the game's own decoder of movie pictures, whose first instruction now leads to ours
 .ifdef GAME_PAL
 .set OLD_MOVIE, 0x421FC4
-.else
+.endif
+.ifdef GAME_JPN
+.set OLD_MOVIE, 0x355504
+.endif
+.ifndef OLD_MOVIE
 .set OLD_MOVIE, 0x42A958
 .endif
 .global oldMovie
@@ -111,6 +115,18 @@ oldTitle:
     stwu 1,-240(1)
     lis 12,game_code+OLD_TITLE@ha
     addi 12,12,game_code+OLD_TITLE@l
+    mtctr 12
+    bctr
+.endif
+
+.ifdef GAME_JPN
+# oldMenu: a step of the game's menu, whose first instruction also leads to ours
+.set OLD_MENU, 0x3061C0
+.global oldMenu
+oldMenu:
+    stwu 1,-32(1)
+    lis 12,game_code+OLD_MENU@ha
+    addi 12,12,game_code+OLD_MENU@l
     mtctr 12
     bctr
 .endif

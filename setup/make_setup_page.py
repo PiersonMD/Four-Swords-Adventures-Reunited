@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the setup page: one web page that turns someone's own copy of the game into the Wii U app.
 
-    setup/make_setup_page.py <page to write> <us or pal> <four-swords.rpx> <main.dol>...
+    setup/make_setup_page.py <page to write> <us, pal or jpn> <four-swords.rpx> <main.dol>...
 
 With the last three once for each release that the page is for. It picks the right one from the disc that someone chooses.
 
@@ -20,10 +20,12 @@ COMPRESSED, SYMBOLS = 0x08000000, 2
 
 # Where the pieces of the game's program are on a GameCube, and what they're called in the app (see embed.py)
 PIECES = {'us': [('game_code', 0x80003100, 0x8045BD00), ('game_extab', 0x80005600, 0x80021840), ('game_data', 0x8045BD00, 0x80544000)],
-          'pal': [('game_code', 0x80003100, 0x804764C0), ('game_extab', 0x80005600, 0x800219A0), ('game_data', 0x804764C0, 0x80562000)]}
+          'pal': [('game_code', 0x80003100, 0x804764C0), ('game_extab', 0x80005600, 0x800219A0), ('game_data', 0x804764C0, 0x80562000)],
+          'jpn': [('game_code', 0x80003100, 0x8045C8A0), ('game_extab', 0x80005600, 0x80021920), ('game_data', 0x8045C8A0, 0x8053B000)]}
 # The release of the game, the app's folder on the SD card, and the movie that the pictures are from
 GAMES = {'us': {'id': 'G4SE01', 'region': 'US', 'folder': 'four-swords-reunited', 'movie': '4swords_title_us.thp'},
-         'pal': {'id': 'G4SP01', 'region': 'PAL', 'folder': 'four-swords-reunited-pal', 'movie': '4swords_title_pal.thp'}}
+         'pal': {'id': 'G4SP01', 'region': 'PAL', 'folder': 'four-swords-reunited-pal', 'movie': '4swords_title_pal.thp'},
+         'jpn': {'id': 'G4SJ01', 'region': 'Japanese', 'folder': 'four-swords-reunited-jpn', 'movie': '4swords_title.thp'}}
 
 
 class App:
