@@ -1,6 +1,6 @@
 // Reading the game's disc image. Only the parts that are needed are read, as the whole is 1.4 GB
 
-const REGIONS = PACKAGES.map(p => p.game.region).join(' or ');
+const REGIONS = PACKAGES.map(p => p.game.region).join(', ').replace(/, (?!.*, )/, ' or '); // A, B or C
 
 class Disc {
     constructor(file) { this.file = file; }

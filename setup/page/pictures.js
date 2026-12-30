@@ -17,13 +17,14 @@ function background(draw) {
     draw.fillRect(0, 0, width, height);
 }
 
-// The title is on black in the movie, which turns see-through here
+// The title is on black in the movie, or on dark blue in the Japanese one, which turns see-through here
 function cutOut(picture) {
     const draw = canvas(picture.width, picture.height);
     draw.drawImage(picture, 0, 0);
     const image = draw.getImageData(0, 0, picture.width, picture.height), d = image.data;
+    const [r, g, b] = d.slice(0, 3).map(v => v > 10 ? v : 0); // What it's on, from a corner
     for (let i = 0; i < d.length; i += 4) {
-        const light = Math.max(d[i], d[i + 1], d[i + 2]);
+        const light = Math.max(Math.abs(d[i] - r), Math.abs(d[i + 1] - g), Math.abs(d[i + 2] - b));
         d[i + 3] = Math.min(255, Math.max(0, (light - 10) * 9));
     }
     draw.putImageData(image, 0, 0);

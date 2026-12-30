@@ -139,7 +139,8 @@ def main():
     page = (HERE / 'page/setup.html').read_text()
     for name in ('style.css', 'disc.js', 'app.js', 'pictures.js', 'files.js', 'page.js'):
         page = page.replace(f'/* {name} */', (HERE / 'page' / name).read_text())
-    regions = ' or '.join(p['game']['region'] for p in packages)
+    regions = [p['game']['region'] for p in packages]
+    regions = ' or '.join([', '.join(regions[:-1])] * (len(regions) > 1) + regions[-1:]) # A, B or C
     page = page.replace('{RELEASES}', regions).replace('"PACKAGES"', json.dumps(packages))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)
