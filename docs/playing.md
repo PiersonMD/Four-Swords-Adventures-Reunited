@@ -3,7 +3,7 @@
 ## What you need
 
 - A Wii U with the **Aroma** environment, and its SD card with about 1.5 GB free
-- A disc image (`.iso`) of your own **US** or **PAL** copy of the game. It says `G4SE01` or `G4SP01` at its start
+- A disc image (`.iso`) of your own **US**, **PAL** or **Japanese** copy of the game. It says `G4SE01`, `G4SP01` or `G4SJ01` at its start
 - The **BIOS file of your own Game Boy Advance**, `gba_bios.bin`. It's exactly 16 KB
 - The setup page, `four-swords-setup.html`
 - If you like: a Nintendo 3DS or 2DS with **custom firmware**, for each player who wants to use one
@@ -20,14 +20,17 @@
 
 When there's a new version, do the same again. An ISO that's already on the card can stay. Your saved games will carry over.
 
-### The PAL version
+### The PAL and Japanese versions
 
-The setup page sees which version your ISO is, and makes the app for it. The PAL one is an app of its own, **Four Swords Adventures:
-Reunited (PAL)**, in `wiiu/apps/four-swords-reunited-pal`. Wherever this guide says `four-swords-reunited`, that's its folder. Both
-versions can be on the same card, each with its own ISO, BIOS file, options and save.
+The setup page sees which version your ISO is, and makes the app for it. The PAL and Japanese ones are apps of their own, **Four Swords
+Adventures: Reunited (PAL)** in `wiiu/apps/four-swords-reunited-pal` and **(JPN)** in `wiiu/apps/four-swords-reunited-jpn`. Wherever
+this guide says `four-swords-reunited`, that's their folder. All of them can be on the same card, each with its own ISO, BIOS file,
+options and save.
 
-It always runs at 60 Hz, so it doesn't ask for 50 or 60. A new save starts in the Wii U's language, if the game has it: English, German,
-French, Spanish or Italian. After that, the game's own options decide.
+The Japanese disc also has **Navi Trackers**, which is a program of its own. It isn't in the app, so the game's menu skips it.
+
+The PAL version always runs at 60 Hz, so it doesn't ask for 50 or 60. A new save starts in the Wii U's language, if the game has
+it: English, German, French, Spanish or Italian. After that, the game's own options decide.
 
 ## Controllers
 
@@ -122,7 +125,7 @@ The game saves by itself where it always did. Your save is located at
 | What you see | What to do |
 | --- | --- |
 | "There's no ISO of the game on the SD card" | Copy your ISO into `wiiu/apps/four-swords-reunited` |
-| "The ISO isn't the US version", or the PAL one | Each app only takes its own version: `G4SE01` for US, `G4SP01` for PAL. Use the setup page again with your ISO |
+| "The ISO isn't the US version", or the PAL or Japanese one | Each app only takes its own version: `G4SE01` for US, `G4SP01` for PAL, `G4SJ01` for Japanese. Use the setup page again with your ISO |
 | "There's no gba_bios.bin on the SD card" | Copy your BIOS file there, with exactly that name |
 | The app isn't in the Wii U Menu | Check that Aroma is running, and that `four-swords.wuhb` is in `wiiu/apps/four-swords-reunited` |
 | A controller doesn't do anything | Look at "Player 1 uses" in the options |
