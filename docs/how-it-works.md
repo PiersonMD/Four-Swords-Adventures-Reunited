@@ -13,12 +13,16 @@ apart, moved, and linked into a Wii U app.
 
 In the app's code, a function called `game_OSGetTime` replaces the game's `OSGetTime`. `game(at::OSInit)` calls one of the game's.
 
-### The PAL release
+### The PAL and Japanese releases
 
-`make REGION=pal` in `app/` makes the app for the European release (`G4SP01`), which has other addresses. Where both are needed, as in
-`game-names.h`, the US one comes first. It's an app of its own, with a folder of its own on the SD card. `system/pal.cpp` has what only
-that release asks for: it always gets 60 Hz, without being asked, and the language of the Wii U.
-The setup page has both apps, and picks one from the disc.
+`make REGION=pal` in `app/` makes the app for the European release (`G4SP01`), which has other addresses. Where all are needed, as in
+`game-names.h`, they're in the order US, PAL, Japanese. It's an app of its own, with a folder of its own on the SD card.
+`system/pal.cpp` has what only that release asks for: it always gets 60 Hz, without being asked, and the language of the Wii U.
+
+`make REGION=jpn` does the same for the Japanese release (`G4SJ01`). That disc has a second program, Navi Trackers, which the app
+doesn't have. `system/jpn.cpp` makes the menu skip it, as the other releases do.
+
+The setup page has all three apps, and picks one from the disc.
 
 ## What stands in for a GameCube
 

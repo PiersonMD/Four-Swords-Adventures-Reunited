@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Links the game's original code from the pieces that fsa-decomp splits the disc's program into.
 
-    setup/relink.py <G4SE01 or G4SP01> <fsa-decomp> <output folder> [address of the first section]
+    setup/relink.py <G4SE01, G4SP01 or G4SJ01> <fsa-decomp> <output folder> [address of the first section]
 
 The result, game.elf, is the same program as on the disc, but it also says where every address is used. That's what
 embed.py needs for moving the game into a Wii U app. This compares the result with the disc's program, and fails if

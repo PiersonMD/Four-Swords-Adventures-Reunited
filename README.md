@@ -39,7 +39,7 @@ A Nintendo 3DS works as a controller too, with the Companion app. It shows the g
 You need:
 
 - a Wii U with Aroma
-- an ISO of your own US or PAL copy of the game
+- an ISO of your own US, PAL or Japanese copy of the game
 - your own GBA bios
 
 None of those are included here, and you shouldn't ask for them.
