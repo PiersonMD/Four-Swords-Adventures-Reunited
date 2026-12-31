@@ -2,6 +2,7 @@
 // GameCube controllers in an adapter come before both (see Seats in gamecube.h). If player 1 has one of those by choice, or a
 // 3DS, the GamePad still plays along, and as long as the adapter or the 3DS isn't there, their GBA is on the GamePad too
 #include "players.h"
+#include "ports.h"
 #include <cstring>
 #include "adapter.h"
 #include "choices.h"
@@ -12,6 +13,7 @@
 #include "handhelds.h"
 #include "menu.h"
 #include "rumble.h"
+#include "second-pad.h"
 #include "sound.h"
 #include "draw.h"
 #include "tv.h"
@@ -33,8 +35,15 @@ uint32_t readControllers() {
         return (k & BOTH) == BOTH ? k | KEY_MENU : k;
     };
     updateAdapter();
-    gamepad = withMenu(gamepadKeys());
+    gamepad = withMenu(gamepadKeys(0));
     uint32_t all = gamepad;
+    if (twoPads) {
+        bool heard, gone;
+        const uint32_t second = withMenu(gamepadKeys(1, &heard, &gone));
+        updateSecondPad(heard, gone);
+        connected[SECOND_PAD] = secondPadThere;
+        all |= keys[SECOND_PAD] = secondPadThere ? second : 0;
+    }
     for (int i = 0; i < 4; i++) {
         keys[i] = withMenu(remoteKeys(i, connected[i]));
         keys[i + 4] = withMenu(gameCubeKeys(i, connected[i + 4]));
@@ -129,8 +138,8 @@ static void describeSeats() {
     int n = 0;
     for (int i = 0; i < CONTROLLERS; i++)
         if (connected[i] && n < int(sizeof(seatText)) - 20)
-            n += snprintf(seatText + n, sizeof(seatText) - n, "%s %d is P%d, ", i < 4 ? "remote" : i < 8 ? "port" : "3DS",
-                i < 8 ? (i & 3) + 1 : i - FIRST_3DS + 1, seats.player[i] + 1);
+            n += snprintf(seatText + n, sizeof(seatText) - n, "%s %d is P%d, ", i < 4 ? "remote" : i < 8 ? "port" : is3ds(i) ? "3DS" : "GamePad",
+                i < 8 ? (i & 3) + 1 : is3ds(i) ? i - FIRST_3DS + 1 : 2, seats.player[i] + 1);
     if (!n) strcpy(seatText, "none, ");
 }
 
@@ -140,6 +149,12 @@ static void seat3ds(int number, int player) {
     was[number] = player;
     seatHandheld(number, player);
     if (player >= 0) showMessage("Nintendo 3DS connected", "It shows this player's Game Boy Advance", 6, player);
+}
+
+static void seatSecondPad(int player) {
+    if (secondPadPlayer == player) return;
+    secondPadPlayer = player;
+    if (player >= 0) showMessage("Second GamePad connected", "It shows this player's Game Boy Advance", 6, player);
 }
 
 static uint32_t addRemotesAndPorts(uint32_t *held) {
@@ -153,13 +168,14 @@ static uint32_t addRemotesAndPorts(uint32_t *held) {
         if (player >= 0) {
             held[player] |= keys[i];
             players |= connected[i] << player;
-            if (i >= FIRST_3DS) playersOn3ds |= connected[i] << player;
+            if (is3ds(i)) playersOn3ds |= connected[i] << player;
             if (keys[i] || (connected[i] && lastUsed[player] < 0)) lastUsed[player] = i;
             if (!connected[i] && lastUsed[player] == i) lastUsed[player] = player || choices.playerOne == USES_REMOTE ? -1 : GAMEPAD;
         }
         if (i < 4) lightRemote(i, connected[i], player);
-        if (i >= FIRST_3DS) seat3ds(i - FIRST_3DS, connected[i] ? player : -1);
+        if (is3ds(i)) seat3ds(i - FIRST_3DS, connected[i] ? player : -1);
     }
+    seatSecondPad(connected[SECOND_PAD] ? seats.player[SECOND_PAD] : -1);
     describeSeats();
     return players;
 }
@@ -200,9 +216,9 @@ static void sayWhoIsGone(uint32_t players, bool change) {
     // After a second, in case it's back. Player 1 goes on with the GamePad if that's what they chose
     static int goneFor[4];
     static bool had[4];
-    static int kind[4]; // 0 is a remote, 1 has a cable, 2 is a 3DS
+    static int kind[4]; // 0 is a remote, 1 has a cable, 2 is a 3DS, 3 a second GamePad
     for (int i = 0; i < CONTROLLERS; i++)
-        if (connected[i] && seats.player[i] >= 0) kind[seats.player[i]] = i >= FIRST_3DS ? 2 : i >= 4;
+        if (connected[i] && seats.player[i] >= 0) kind[seats.player[i]] = i == SECOND_PAD ? 3 : is3ds(i) ? 2 : i >= 4;
     for (int i = choices.playerOne == USES_GAMEPAD; i < 4; i++) {
         const bool there = players >> i & 1;
         if (there || change) had[i] = there, goneFor[i] = 0;
@@ -211,6 +227,7 @@ static void sayWhoIsGone(uint32_t players, bool change) {
             showMessage("Controller disconnected",
                 kind[i] == 1   ? "Plug it in again to play on"
                     : kind[i] == 2 ? "It joins again if its app is open"
+                    : kind[i] == 3 ? "Turn it on again to play on"
                     : weak[i] ? "Its battery was low and may be empty"
                               : "Press a button on it to reconnect",
                 8, i);
@@ -253,12 +270,13 @@ void updatePlayers() {
         const uint32_t own = late(i, held[i] & ~ignored[i] & (KEY_MENU - 1), inMenu);
         const uint32_t tested = testPress(i + 1).buttons, pressed = inMenu ? 0 : own | (tested & (KEY_MENU - 1));
         formationsWanted[i] = inMenu ? 0 : ((held[i] & ~ignored[i]) | tested) & FORMATIONS;
-        gbaKeys(i, pressed);
+        gbaKeys(i, startIgnored ? pressed & ~8 : pressed);
         buttonPresses[i] += __builtin_popcount(pressed & ~last[i]);
         last[i] = pressed;
     }
     if (!inMenu) updateRumble(lastUsed);
     // A GBA is heard where it's seen, if that's the GamePad
-    const int heardFrom[4] = { gamepadIsFirst ? GAMEPAD : lastUsed[0], lastUsed[1], lastUsed[2], lastUsed[3] };
+    int heardFrom[4] = { gamepadIsFirst ? GAMEPAD : lastUsed[0], lastUsed[1], lastUsed[2], lastUsed[3] };
+    if (secondPadPlayer >= 0) heardFrom[secondPadPlayer] = SECOND_PAD;
     updateGbaSound(heardFrom, inMenu);
 }

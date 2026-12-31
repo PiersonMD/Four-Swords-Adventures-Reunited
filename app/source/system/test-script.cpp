@@ -83,6 +83,7 @@ static void readLine(const char *line) {
     else if (is("sharp")) test.sharp = true;
     else if (sscanf(line, "menu %u %59s", &frame, menuKeys) == 2) menuAt = frame;
     else if (sscanf(line, "rumble %u %u", &frame, &a) == 2) rumbleFrom = frame, rumbleFor = a;
+    else if (sscanf(line, "secondpad %u", &frame) == 1) test.secondPadAt = frame;
     else if (sscanf(line, "seats %u", &frame) == 1) test.seatsAt = frame;
     // GBAs
     else if (sscanf(line, "gbas %x", &a) == 1) gbaPorts = a, gbasPlugged = a, test.choosesGbas = true;
@@ -91,7 +92,8 @@ static void readLine(const char *line) {
     else if (sscanf(line, "gbarecord %u", &frame) == 1) recordings.add(frame);
     else if (is("gbalog")) gbaLogs = APP_FOLDER;
     else if (is("together")) gbasTogether = true;
-    else if (is("pad")) padOnTv = true;
+    else if (is("pad 2")) padOnTv = 2;
+    else if (is("pad")) padOnTv = 1;
     else if (is("wholegame")) test.wholeGame = true;
     // Pictures, movies and sound
     else if (sscanf(line, "shot %u", &frame) == 1) pictures.add(frame);

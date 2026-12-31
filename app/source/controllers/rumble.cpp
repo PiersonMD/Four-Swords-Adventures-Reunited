@@ -6,6 +6,7 @@
 #include "adapter.h"
 #include "choices.h"
 #include "game-names.h"
+#include "gamecube.h"
 #include "system.h"
 #include "test-script.h"
 
@@ -14,22 +15,25 @@ static volatile bool wanted = false; // By the game, which says it again and aga
 static volatile int atLeast =
     0; // Frames that it still lasts. The game's patterns have pulses of a single one, too short for some controllers
 static uint32_t rumbling = 0; // Controllers, a bit each
-static int padFor = 0; // Frames since the GamePad was told
+static int padFor[2]; // Frames since each GamePad was told
 
-static void rumbleGamepad(bool on) {
+static void rumbleGamepad(int which, bool on) {
     // It gets a pattern of at most 120 parts, about a second, so a longer one has to be sent again
     static uint8_t pattern[15];
     memset(pattern, 0xFF, sizeof(pattern));
-    if (on) VPADControlMotor(VPAD_CHAN_0, pattern, 120);
-    else VPADStopMotor(VPAD_CHAN_0);
-    padFor = 0;
+    if (on) VPADControlMotor(VPADChan(which), pattern, 120);
+    else VPADStopMotor(VPADChan(which));
+    padFor[which] = 0;
 }
 
 static void rumble(uint32_t which) {
     const uint32_t changed = which ^ rumbling;
     for (int i = 0; i < 4; i++)
         if (changed >> i & 1) WPADControlMotor(WPADChan(i), which >> i & 1);
-    if ((changed >> 8 & 1) || ((which >> 8 & 1) && ++padFor >= 30)) rumbleGamepad(which >> 8 & 1);
+    for (int i = 0; i < 2; i++) {
+        const int bit = i ? SECOND_PAD : GAMEPAD, on = which >> bit & 1;
+        if ((changed >> bit & 1) || (on && ++padFor[i] >= 30)) rumbleGamepad(i, on);
+    }
     adapterRumble(which >> 4 & 15);
     if (which && !rumbling) rumbles++;
     rumbling = which;

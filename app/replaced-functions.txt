@@ -18,4 +18,4 @@ OSGetTime OSGetTick __OSGetSystemTime
 fn_802FC268
 __div2i __div2u __mod2i __mod2u
 fn_8042DA54
-fn_8030A308
+fn_8030A308 fn_804283D4

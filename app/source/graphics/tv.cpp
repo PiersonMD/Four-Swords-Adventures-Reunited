@@ -14,6 +14,7 @@
 #include <whb/gfx.h>
 #include "draw.h"
 #include "gba.h"
+#include "second-pad.h"
 #include "small-picture.h"
 #include "system.h"
 #include "test-script.h"
@@ -27,10 +28,11 @@ struct Place {
 static const float TV_WIDTH = 1920, TV_HEIGHT = 1080, GBA_SHAPE = 1.5f; // Width by height
 static Place gamePlace = { 0, 0, 1440, 1080 }, gbaPlaces[4]; // Without a width it isn't shown
 
-bool gamepadIsFirst = false, gamepadShowsGame = false, padOnTv = false;
-static float padGba = 0; // With the whole game on the GamePad: how far the GBA screen has grown over it, from 0 to 1
+bool gamepadIsFirst = false, gamepadShowsGame = false;
+int secondPadPlayer = -1, padOnTv = 0;
+static float padGba[2]; // With the whole game on the GamePad: how far the GBA screen has grown over it, from 0 to 1
 uint32_t playersThere = 15, playersOn3ds = 0;
-static bool onPad(int i) { return !i && gamepadIsFirst; } // Player 1's screen is on the GamePad if they play with it, not on the TV
+static bool onPad(int i) { return (!i && gamepadIsFirst) || i == secondPadPlayer; } // Whoever plays with a GamePad has their screen there, not on the TV
 static bool onTv(int i) { return !onPad(i) && !(playersOn3ds >> i & 1); }
 
 static void moveTo(Place &p, const Place &goal) {
@@ -121,26 +123,32 @@ static void countShown() {
     }
 }
 
-static float gbaOnPad() {
-    // How much of the GamePad player 1's GBA has, up to 1: always all of it, whatever they play with, unless the GamePad shows the whole game.
-    // Then the game has it, but for when they play with the GamePad and need their GBA
-    if (!gbaPorts || !gbaPicture(0)) return 0;
-    return !gamepadShowsGame ? 1 : gamepadIsFirst ? padGba : 0;
+static int playerOnPad(int pad) { return pad ? secondPadPlayer : 0; }
+static float gbaOnPad(int pad) {
+    // How much of the first GamePad player 1's GBA has, up to 1: always all of it, whatever they play with, unless the GamePad shows the whole game.
+    // Then the game has it, but for when they play with the GamePad and need their GBA. The second GamePad is always played with
+    const int player = playerOnPad(pad);
+    if (!gbaPorts || player < 0 || !gbaPicture(player)) return 0;
+    return !gamepadShowsGame ? 1 : pad || gamepadIsFirst ? padGba[pad] : 0;
 }
-static void drawPad(float width, float height, const PartOf &game) {
-    const float grown = gbaOnPad();
+static void drawPad(int pad, float width, float height, const PartOf &game) {
+    const float grown = gbaOnPad(pad);
     if (grown < 1) {
         const float w = height * 4 / 3;
         drawAt(game, { (width - w) / 2, 0, w, height }, 1, true);
     }
     if (grown > 0) {
         const float times = std::max(1.0f, floorf(std::min(width / 240, height / 160))) * grown;
-        drawGba(0, { (width - 240 * times) / 2, (height - 160 * times) / 2, 240 * times, 160 * times }, 1);
+        drawGba(playerOnPad(pad), { (width - 240 * times) / 2, (height - 160 * times) / 2, 240 * times, 160 * times }, 1);
     }
 }
 static void growOnPad() {
-    const float goal = gbaPorts && gbaInUse(0) ? 1 : 0;
-    padGba = fabsf(goal - padGba) < 0.02f ? goal : padGba + (goal - padGba) * 0.3f;
+    for (int pad = 0; pad < 2; pad++) {
+        const int player = playerOnPad(pad);
+        const float goal = gbaPorts && player >= 0 && gbaInUse(player) ? 1 : 0;
+        float &now = padGba[pad];
+        now = fabsf(goal - now) < 0.02f ? goal : now + (goal - now) * 0.3f;
+    }
 }
 
 void saveGbaScreens(const char *path) {
@@ -467,9 +475,26 @@ static void finishScreens() {
     lastSent = OSGetTime();
 }
 
-static void drawPadWhole(float width, float height, const PartOf &game) {
-    drawPad(width, height, game);
-    const bool alone = gamepadIsFirst && gamepadShowsGame; // Then nobody may be looking at the TV
+static int nextPad() {
+    // With two GamePads each can show 30 pictures a second at most, and one that gets more makes everything wait. So they take turns, also while the
+    // second isn't there, and then that gets only one now and then, to have something when it connects. Never both at once if pictures take
+    // long: they'd go on taking long because of that. Returns -1 for neither
+    static int turn = 1, left = 0;
+    if (!twoPads) return 0;
+    turn ^= 1;
+    if (!turn || secondPadThere) return turn;
+    if (left-- > 0) return -1;
+    left = 30;
+    return 1;
+}
+
+static void sendPad(int pad) { // They share a picture to draw in, as the chip copies it before it draws the next
+    GX2CopyColorBufferToScanBuffer(WHBGfxGetDRCColourBuffer(), !twoPads ? GX2_SCAN_TARGET_DRC : pad ? GX2_SCAN_TARGET_DRC1 : GX2_SCAN_TARGET_DRC0);
+}
+
+static void drawPadWhole(int pad, float width, float height, const PartOf &game) {
+    drawPad(pad, width, height, game);
+    const bool alone = !pad && gamepadIsFirst && gamepadShowsGame; // Then nobody may be looking at the TV
     if (alone && showSpeed) drawSpeed(1, true);
     if (menuShown) drawMenu(false, width, height, 1);
     else if (alone) drawMessage(1, width, height);
@@ -491,14 +516,16 @@ void showOnScreens(const PartOf &game) {
     if (showSpeed) drawSpeed(unit);
     if (menuShown) drawMenu(true, TV_WIDTH, TV_HEIGHT, unit);
     else drawMessage(unit);
-    if (padOnTv) drawPadWhole(854, 480, game);
+    if (padOnTv) drawPadWhole(padOnTv - 1, 854, 480, game);
     WHBGfxFinishRenderTV();
 
-    WHBGfxBeginRenderDRC();
-    WHBGfxClearColor(0, 0, 0, 1);
-    const GX2Surface &pad = WHBGfxGetDRCColourBuffer()->surface;
-    drawPadWhole(pad.width, pad.height, game);
-    WHBGfxFinishRenderDRC();
+    if (const int pad = nextPad(); pad >= 0) {
+        WHBGfxBeginRenderDRC();
+        WHBGfxClearColor(0, 0, 0, 1);
+        const GX2Surface &to = WHBGfxGetDRCColourBuffer()->surface;
+        drawPadWhole(pad, to.width, to.height, game);
+        sendPad(pad);
+    }
     finishScreens();
     GX2SetTVEnable(TRUE);
     GX2SetDRCEnable(TRUE);
@@ -508,7 +535,7 @@ void refreshGbas() {
     // For steps whose picture is skipped: show the GBA screens in use anyway, over the last picture. Only if nothing waits for it
     static uint32_t *last[4];
     bool any = false;
-    for (int i = 0; i < 4; i++) any |= gbaPorts && (onTv(i) || (!i && gbaOnPad() == 1)) && gbaInUse(i) && gbaPicture(i) && gbaPicture(i) != last[i];
+    for (int i = 0; i < 4; i++) any |= gbaPorts && (onTv(i) || (!i && gbaOnPad(0) == 1) || (i == secondPadPlayer && gbaOnPad(1) == 1)) && gbaInUse(i) && gbaPicture(i) && gbaPicture(i) != last[i];
     if (!any || screensWaiting() || !beginExtraPicture()) return;
     WHBGfxBeginRenderTV();
     const float unit = WHBGfxGetTVColourBuffer()->surface.height / TV_HEIGHT;
@@ -518,12 +545,15 @@ void refreshGbas() {
         if (gbaPlaces[i].w && onTv(i)) drawGba(i, gbaPlaces[i], unit);
     }
     WHBGfxFinishRenderTV();
-    WHBGfxBeginRenderDRC();
-    if (gbaInUse(0) && gbaOnPad() == 1) { // While it grows, the game is behind it, which isn't here
-        const GX2Surface &pad = WHBGfxGetDRCColourBuffer()->surface;
-        drawPad(pad.width, pad.height, {});
+    const int pad = nextPad(), player = pad < 0 ? -1 : playerOnPad(pad);
+    const bool draws = player >= 0 && gbaInUse(player) && gbaOnPad(pad) == 1; // While it grows, the game is behind it, which isn't here
+    if (draws || !twoPads) { // With two, the last picture may be the other's
+        WHBGfxBeginRenderDRC();
+        if (twoPads) WHBGfxClearColor(0, 0, 0, 1);
+        const GX2Surface &to = WHBGfxGetDRCColourBuffer()->surface;
+        if (draws) drawPad(pad, to.width, to.height, {});
+        sendPad(pad);
     }
-    WHBGfxFinishRenderDRC();
     finishScreens();
     gbaRefreshes++;
     endPicture();
@@ -535,10 +565,12 @@ void refreshMenu() {
     WHBGfxBeginRenderTV();
     drawMenu(true, TV_WIDTH, TV_HEIGHT, WHBGfxGetTVColourBuffer()->surface.height / TV_HEIGHT, true);
     WHBGfxFinishRenderTV();
-    WHBGfxBeginRenderDRC();
-    const GX2Surface &pad = WHBGfxGetDRCColourBuffer()->surface;
-    drawMenu(false, pad.width, pad.height, 1, true);
-    WHBGfxFinishRenderDRC();
+    if (const int pad = nextPad(); pad >= 0) { // Two have the same picture behind it for as long as it's open
+        WHBGfxBeginRenderDRC();
+        const GX2Surface &to = WHBGfxGetDRCColourBuffer()->surface;
+        drawMenu(false, to.width, to.height, 1, true);
+        sendPad(pad);
+    }
     finishScreens();
     endPicture();
     smallIsSent();

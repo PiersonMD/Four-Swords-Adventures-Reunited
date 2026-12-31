@@ -25,6 +25,7 @@ struct Test {
     int handhelds = 1; // Or two
     bool wholeGame = false; // The GamePad shows the game too
     bool handheldDraws = false; // And draws the TV's picture itself
+    uint32_t secondPadAt = ~0u; // Acts as if a second GamePad was connected
     uint32_t traceFrame = 0; // Logs who draws in this one
     uint32_t slowFrom = ~0u, slowBy = 0; // Milliseconds more for each picture, like the console when it's busy
 };

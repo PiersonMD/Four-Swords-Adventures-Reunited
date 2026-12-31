@@ -13,6 +13,7 @@
 #include "handhelds.h"
 #include "system.h"
 #include "mixer.h"
+#include "second-pad.h"
 #include "sound.h"
 #include <proc_ui/procui.h>
 typedef uint32_t u32;
@@ -167,6 +168,7 @@ static bool startVoice(int side) {
     mix[side].bus[0].volume = 0x8000;
     AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_TV, 0, mix);
     AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_DRC, 0, mix);
+    if (twoPads) AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_DRC, 1, mix);
     AXSetVoiceSrcType(v, AX_VOICE_SRC_TYPE_NONE);
     AXSetVoiceSrcRatio(v, 1);
     AXVoiceOffsets o = { AX_VOICE_FORMAT_LPCM16, AX_VOICE_LOOP_ENABLED, 0, RING - 1, 0, ring[side] };

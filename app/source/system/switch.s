@@ -107,6 +107,24 @@ oldMovie:
     mtctr 12
     bctr
 
+# oldStop: how the game ends a movie, whose first instruction leads to ours as well
+.ifdef GAME_PAL
+.set OLD_STOP, 0x41C944
+.else
+.ifdef GAME_JPN
+.set OLD_STOP, 0x34FE84
+.else
+.set OLD_STOP, 0x4252D8
+.endif
+.endif
+.global oldStop
+oldStop:
+    stwu 1,-16(1)
+    lis 12,game_code+OLD_STOP@ha
+    addi 12,12,game_code+OLD_STOP@l
+    mtctr 12
+    bctr
+
 .ifdef GAME_PAL
 # oldTitle: a step of the game's title screen, whose first instruction also leads to ours
 .set OLD_TITLE, 0x394D88

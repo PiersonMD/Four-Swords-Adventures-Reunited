@@ -6,6 +6,7 @@
 #include "system.h"
 #include "test-script.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <vpad/input.h>
 
@@ -74,6 +75,7 @@ static void readGamePad(uint8_t *status) {
     for (auto &n : names)
         if (pad.hold & n[0]) buttons |= n[1];
     auto stick = [](float v, int more = 0) { return std::clamp(int(v * 100) + more, -100, 100); };
+    if (startIgnored) buttons &= ~0x1000;
     *(uint16_t *)status = buttons;
     status[2] = stick(pad.leftStick.x, pressed.x);
     status[3] = stick(pad.leftStick.y, pressed.y);
@@ -83,6 +85,36 @@ static void readGamePad(uint8_t *status) {
     status[7] = buttons & PAD_R ? 255 : 0;
 }
 
+bool startIgnored = false;
+static void watchPrison() {
+    // Whoever is caught in 4-3 wakes up in prison. If Start is pressed in the one picture where that room is being filled, the game leaves
+    // out the Links, the guard and the bars. So nobody can pause from being caught until a second after coming there. Whoever is caught
+    // can't move, so they're there once they're suddenly somewhere else
+    static bool before = false, there;
+    static uint32_t until;
+    static float x, y;
+    const uint32_t player = gameWord(at::caughtPlayer);
+    const bool caught = player < 4;
+    if (caught && (startIgnored || !before)) {
+        const float *now = game<const float *>(at::playerPosition, player);
+        if (!before) {
+            startIgnored = true;
+            there = false;
+            until = videoFrames + 900; // Should they never get there
+        } else if (now && !there && std::max(std::abs(now[0] - x), std::abs(now[1] - y)) > 24) {
+            there = true;
+            until = videoFrames + 60;
+            if (test.on) note("In prison at %u", (unsigned)videoFrames);
+        }
+        if (now) x = now[0], y = now[1];
+    }
+    before = caught;
+    if (startIgnored && int32_t(videoFrames - until) >= 0) {
+        startIgnored = false;
+        if (test.on) note("Start works again at %u", (unsigned)videoFrames);
+    }
+}
+
 extern "C" {
 uint32_t game_PADInit() { return 1; }
 uint32_t game_PADReset(uint32_t) { return 1; }
@@ -90,6 +122,7 @@ uint32_t game_PADRecalibrate(uint32_t) { return 1; }
 uint32_t game___PADDisableRecalibration(uint32_t) { return 0; }
 void game_PADSetAnalogMode() {}
 uint32_t game_PADRead(uint8_t *status) {
+    watchPrison();
     onOurStack(readGamePad, status);
     return 0x80000000; // The first can rumble
 }

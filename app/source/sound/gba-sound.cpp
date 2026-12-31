@@ -1,4 +1,6 @@
 #include "gba-sound.h"
+#include "gamecube.h"
+#include "second-pad.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -58,9 +60,9 @@ public:
         AXSetVoiceState(voice, AX_VOICE_STATE_STOPPED);
         AXVoiceEnd(voice);
     }
-    void play(Queue<4096> &from, bool onGamepad) {
+    void play(Queue<4096> &from, int pad) { // On a GamePad, 0 or 1, or on the TV with -1
         if (!voice) return;
-        if (!playing) begin(onGamepad);
+        if (!playing) begin(pad);
         AXVoiceOffsets now;
         AXGetVoiceOffsets(voice, &now);
         const int waiting = (writeAt - int(now.currentOffset) + RING) % RING;
@@ -93,18 +95,19 @@ private:
         AXSetVoiceState(voice, state);
         AXVoiceEnd(voice);
     }
-    void begin(bool onGamepad) {
+    void begin(int pad) {
         memset(ring, 0, RING * 2);
         DCStoreRange(ring, RING * 2);
         writeAt = AHEAD;
         AXVoiceDeviceMixData on[6] = {}, off[6] = {};
-        on[0].bus[0].volume = on[1].bus[0].volume = onGamepad ? 0x8000 : 0x4000; // Quieter among the game's own sounds
+        on[0].bus[0].volume = on[1].bus[0].volume = pad >= 0 ? 0x8000 : 0x4000; // Quieter among the game's own sounds
         AXVoiceVeData volume = { 0x8000, 0 };
         AXVoiceOffsets all = { AX_VOICE_FORMAT_LPCM16, AX_VOICE_LOOP_ENABLED, 0, RING - 1, 0, ring };
         AXVoiceBegin(voice);
         AXSetVoiceVe(voice, &volume);
-        AXSetVoiceDeviceMix(voice, AX_DEVICE_TYPE_TV, 0, onGamepad ? off : on);
-        AXSetVoiceDeviceMix(voice, AX_DEVICE_TYPE_DRC, 0, onGamepad ? on : off);
+        AXSetVoiceDeviceMix(voice, AX_DEVICE_TYPE_TV, 0, pad >= 0 ? off : on);
+        AXSetVoiceDeviceMix(voice, AX_DEVICE_TYPE_DRC, 0, pad == 0 ? on : off);
+        if (twoPads) AXSetVoiceDeviceMix(voice, AX_DEVICE_TYPE_DRC, 1, pad == 1 ? on : off);
         AXSetVoiceOffsets(voice, &all);
         AXSetVoiceState(voice, AX_VOICE_STATE_PLAYING);
         AXVoiceEnd(voice);
@@ -281,11 +284,11 @@ void updateGbaSound(const int *controllers, bool quiet) {
             while (played[i].count()) remotes[to].add(played[i].take());
             sent = true;
         }
-        else if (to >= FIRST_3DS && handheldHears(to - FIRST_3DS)) {
+        else if (is3ds(to) && handheldHears(to - FIRST_3DS)) {
             speakers[i].stop();
             while (played[i].count()) soundToHandheld(to - FIRST_3DS, played[i].take());
         }
-        else speakers[i].play(played[i], to == GAMEPAD);
+        else speakers[i].play(played[i], to == GAMEPAD ? 0 : to == SECOND_PAD ? 1 : -1);
     }
     if (quiet) for (Speaker &s : speakers) s.stop();
     if (sent) OSSignalEvent(&wake);

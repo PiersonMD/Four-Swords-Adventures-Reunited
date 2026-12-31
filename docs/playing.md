@@ -27,7 +27,7 @@ Adventures: Reunited (PAL)** in `wiiu/apps/four-swords-reunited-pal` and **(JPN)
 this guide says `four-swords-reunited`, that's their folder. All of them can be on the same card, each with its own ISO, BIOS file,
 options and save.
 
-The Japanese disc also has **Navi Trackers**, which is a program of its own. It isn't in the app, so the game's menu skips it.
+The Japanese disc also has **Navi Trackers**, which is a program of its own. It isn't in the app yet, so the game's menu skips it.
 
 The PAL version always runs at 60 Hz, so it doesn't ask for 50 or 60. A new save starts in the Wii U's language, if the game has
 it: English, German, French, Spanish or Italian. After that, the game's own options decide.
@@ -68,6 +68,7 @@ down choose a line, A changes it, and B closes the options (2 and 1 on a sideway
 | Picture | **Sharp** gives the pixel art crisp edges. **Original** is as smooth as on a GameCube |
 | Player 1 uses | **GamePad**: their GBA is on it. **Wii Remote**: remotes 1 to 4 are players 1 to 4. **GameCube**: port 1 of the adapter, and Wii Remotes 1 to 3 are players 2 to 4. With these two, player 1's GBA is on the TV too. **Nintendo 3DS**: the first 3DS that joins. You can only choose this while the option Nintendo 3DS is on. Until the GameCube controller or 3DS is there, the GamePad plays as player 1 |
 | GamePad shows | **GBA only**: always player 1's GBA screen, whatever they play with. **Whole game**: the game, as on the TV. If player 1 uses the GamePad, their GBA screen takes its place while they need it, as in a house or a cave. So you can play alone without a TV |
+| Second GamePad | **On**: a second GamePad can join as another player, with their GBA on its screen. It counts from the next time you open the app. Choose **Pair** once to pair it with your console. Both GamePads then show 30 pictures a second instead of 60; the TV isn't limited |
 | Rumble | **When hit**: only the player who is hit feels it. **Everyone**: explosions and the like too, for all. **Player 1 only**: the same, but only for player 1. The game's own options turn rumble off |
 | Remote sound | The short tunes of the GBAs on the Wii Remotes' speakers. If it's off, they're on the TV |
 | Remote volume | How loud that is. Connected remotes beep when you change it |

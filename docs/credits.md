@@ -11,6 +11,7 @@
   changes. zlib license.
 - **libctru** by its contributors: the library for the 3DS app. zlib license.
 - **bannertool** by Steveice10: the empty banner in `handheld/banner.bin` was made with it. MIT license.
+- **shininchi**: the code for the PAL and Japanese versions of the game.
 - **Cinzel** by Natanael Gama: the letters on the 3DS app's title and banner. SIL Open Font License.
 - **DejaVu Serif**, made from Bitstream Vera: the letters of the options menu and the messages. The Bitstream Vera license, which
   lets anyone use and share it.

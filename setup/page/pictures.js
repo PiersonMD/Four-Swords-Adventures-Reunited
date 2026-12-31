@@ -1,6 +1,6 @@
 // The icon and the pictures shown while the app starts, made from the disc's own title movie
 
-const LINKS = 60, LOGO = 230; // Numbers of pictures in the movie: Links side by side, and the finished title on black
+const LINKS = 60, LOGO = 230; // Numbers of pictures in the movie: Links side by side, and the finished title on one color
 
 function canvas(width, height) {
     const c = document.createElement('canvas');
@@ -31,12 +31,12 @@ function cutOut(picture) {
     return draw.canvas;
 }
 
-const TITLE = { x: 104, y: 56, width: 384, height: 256 }; // Where the title is in its picture
+const TITLE = { width: 384, height: 256 }; // How large the title is in its picture. Where it is differs
 
 function startPicture(title, width, height) {
     const draw = canvas(width, height), high = height * 0.72, wide = high * TITLE.width / TITLE.height;
     background(draw);
-    draw.drawImage(title, TITLE.x, TITLE.y, TITLE.width, TITLE.height, (width - wide) / 2, (height - high) / 2, wide, high);
+    draw.drawImage(title, ...PACKAGE.game.title, TITLE.width, TITLE.height, (width - wide) / 2, (height - high) / 2, wide, high);
     return draw.canvas;
 }
 
@@ -49,7 +49,7 @@ function iconPicture(title, links) {
     sky.addColorStop(0, '#0a1230'); sky.addColorStop(0.62, '#0a1230f0'); sky.addColorStop(1, '#0a123000');
     draw.fillStyle = sky;
     draw.fillRect(0, 0, 512, 330);
-    draw.drawImage(title, TITLE.x, TITLE.y, TITLE.width, TITLE.height, 26, -4, wide, high);
+    draw.drawImage(title, ...PACKAGE.game.title, TITLE.width, TITLE.height, 26, -4, wide, high);
     return shrink(draw.canvas, 128, 128);
 }
 

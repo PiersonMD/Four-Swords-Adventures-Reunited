@@ -82,7 +82,8 @@ static int decode(const Picture &p) {
     return problem;
 }
 
-extern "C" int oldMovie(const uint8_t *in, uint8_t *y, uint8_t *u, uint8_t *v, void *work); // In switch.s
+extern "C" void oldStop(); // In switch.s, also the next
+extern "C" int oldMovie(const uint8_t *in, uint8_t *y, uint8_t *u, uint8_t *v, void *work);
 
 static void compare(Picture *theirs) {
     // For tests: decodes the picture with ours too, and logs how much it differs from the game's
@@ -131,6 +132,18 @@ int game_fn_8042DA54(const uint8_t *in, uint8_t *y, uint8_t *u, uint8_t *v, void
     Picture p = { in, { y, u, v }, 0 };
     if (test.oldMovies) return decodeOld(&p, work);
     return decode(p);
+}
+void game_fn_804283D4() {
+    // Ends a movie, and gives its memory back. The game leaves out its threads if the first picture isn't there yet, as when someone
+    // goes on right after the menu began to show one. They'd run on in memory that has other things in it by then, and crash
+    enum { OPEN = 0xA0, STATE = 0xA1 };
+    uint8_t *const player = (uint8_t *)gameAddress(at::moviePlayer);
+    if (player[OPEN] && !player[STATE] && gameWord(at::movieStep) == 1) {
+        note("Ended a movie that was still starting");
+        gameWord(at::movieCallback) = game(at::VISetPostRetraceCallback, 0); // It's put back as it is
+        player[STATE] = 1;
+    }
+    oldStop();
 }
 uint32_t game_PPCMfhid2() { return test.noMovies ? 0 : 0x10000000; } // The locked cache is on: the movie player checks
 }

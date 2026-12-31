@@ -56,6 +56,7 @@ namespace at {
         paletteNames = AT(0x8046F9F0, 0x8048AA58, 0x80482968),
         startStage = AT(0x8013665C, 0x8013B464, 0x8013C50C),
         stageOwner = AT(0x8053AAF8, 0x80557E40, 0x805317B0),
+        caughtPlayer = AT(0x80539F80, 0x805572D0, 0x80530C50), // By a light in 4-3, or -1. The next guard made clears it
         playerPosition = AT(0x8023E724, 0x80244CD4, 0x802441F8),
         players = AT(0x8053AC90, 0x80557FD8, 0x80531948), // Where the list of the four Links is, once a level began
         // The game's program: its code, its data, and where memory after its variables begins
@@ -66,6 +67,10 @@ namespace at {
         firstStack = AT(0x80553F60, 0x80571600, 0x8054AB60),
         settings = AT(0x80529DEC, 0x8054540C, 0x804E436C), // Of the game's own options
         rumbleSetting = AT(0x246, 0x24B, 0x246), // Its place in them
+        moviePlayer = AT(0x8052AAD0, 0x80546110, 0x804E5050), // What it knows about the movie, how far starting it is, and whom to call after each picture
+        movieStep = AT(0x8053AEB8, 0x805581D8, 0x80531A98),
+        movieCallback = AT(0x8053AE90, 0x805581B0, 0x80531A70),
+        VISetPostRetraceCallback = AT(0x8004BA94, 0x8004C638, 0x8004BB6C),
 #ifdef GAME_PAL
         picture50 = 0x804A52F4, // The settings for a TV of 50 Hz, and for one of 60 Hz
         picture60 = 0x804A5330,

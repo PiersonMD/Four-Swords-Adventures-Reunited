@@ -27,6 +27,7 @@
 #include "sound.h"
 #include "gba-sound.h"
 #include "handhelds.h"
+#include "second-pad.h"
 #include "sound-chip.h"
 #include "system.h"
 #include "test-script.h"
@@ -134,13 +135,14 @@ static void showProblem(const char *problem) {
 static bool startParts() {
     watchForCrashes();
     noteStep("5 files found");
+    readTestScript();
+    readChoices();
+    startSecondPad();
     if (!startDrawing(gx)) {
         note("The graphics couldn't start");
         return false;
     }
     noteStep("6 graphics started");
-    readTestScript();
-    readChoices();
     drawSharp(choices.sharp);
     showSpeed = choices.showSpeed;
 #ifdef CHECK_PICTURES
@@ -184,6 +186,7 @@ static void stopParts() {
     noteStep("12 sound stopped");
     stopControllers();
     stopDrawing();
+    stopSecondPad();
     noteStep("  graphics stopped");
     stopWatching(); // Last, so that a crash in any of these gets reported
 }

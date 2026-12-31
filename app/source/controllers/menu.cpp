@@ -7,6 +7,7 @@
 #include "gba-sound.h"
 #include "players.h"
 #include "rumble.h"
+#include "second-pad.h"
 #include "sound.h"
 #include "system.h"
 #include "test-script.h"
@@ -24,6 +25,7 @@ static const struct {
     { "Picture", &Choices::sharp, { "Original", "Sharp" } },
     { "Player 1 Uses", &Choices::playerOne, { "GamePad", "Wii Remote", "GameCube", "Nintendo 3DS" } },
     { "GamePad Shows", &Choices::wholeGame, { "GBA Only", "Whole Game" } },
+    { "Second GamePad", &Choices::secondPad, { "Off", "On", "Pair" } },
     { "Rumble", &Choices::rumble, { "Player 1 Only", "Everyone", "When Hit" } },
     { "Remote Sound", &Choices::remoteSound, { "Off", "On" } },
     { "Remote Volume", &Choices::remoteVolume, {} }, // A bar instead of words
@@ -56,10 +58,23 @@ static void open() {
     waitForPicture(1);
 }
 
+static void updateSecondPadChoice() {
+    static bool told = false;
+    const bool pair = choices.secondPad == PAIR_SECOND_PAD;
+    if (pair) choices.secondPad = true;
+    if (pair && twoPads) return pairSecondPad();
+    if (twoPads == bool(choices.secondPad)) told = false;
+    else if (!told || pair) {
+        told = true;
+        showMessage("Close the app and open it again", pair ? "Then you can pair the second GamePad here" : "The second GamePad's option counts from then on", 8);
+    }
+}
+
 static void close() {
     note("Options closed");
     hideMenu();
     quietSound(false);
+    updateSecondPadChoice();
     saveChoices();
     showSpeed = choices.showSpeed;
     state = CLOSED;

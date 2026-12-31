@@ -9,21 +9,27 @@
 #include <padscore/wpad.h>
 #include <vpad/input.h>
 
-static uint32_t gamepadHeld = 0; // All its buttons, as last read by gamepadKeys
-static uint32_t gamepadKeys() {
-    static uint32_t last = 0;
+static uint32_t gamepadHeld = 0; // All the first one's buttons, as last read by gamepadKeys
+static uint32_t gamepadKeys(int which, bool *heard = nullptr, bool *gone = nullptr) { // 0 or 1
+    static uint32_t lasts[2];
+    uint32_t &last = lasts[which], hold = 0;
     VPADStatus s;
     VPADReadError error;
-    VPADRead(VPAD_CHAN_0, &s, 1, &error);
+    VPADRead(VPADChan(which), &s, 1, &error);
+    if (heard) *heard = error == VPAD_READ_SUCCESS;
+    if (gone) *gone = error == VPAD_READ_INVALID_CONTROLLER;
     if (error == VPAD_READ_NO_SAMPLES) return last;
-    if (error != VPAD_READ_SUCCESS) return last = gamepadHeld = 0;
-    static const uint32_t map[10] = { VPAD_BUTTON_A, VPAD_BUTTON_B, VPAD_BUTTON_MINUS | VPAD_BUTTON_X, VPAD_BUTTON_PLUS,
-        VPAD_BUTTON_RIGHT | VPAD_STICK_L_EMULATION_RIGHT, VPAD_BUTTON_LEFT | VPAD_STICK_L_EMULATION_LEFT,
-        VPAD_BUTTON_UP | VPAD_STICK_L_EMULATION_UP, VPAD_BUTTON_DOWN | VPAD_STICK_L_EMULATION_DOWN, VPAD_BUTTON_R, VPAD_BUTTON_L | VPAD_BUTTON_Y };
-    last = s.hold & VPAD_BUTTON_STICK_R ? KEY_MENU : formationKey(s.rightStick.x, s.rightStick.y);
-    gamepadHeld = s.hold;
-    for (int i = 0; i < 10; i++)
-        if (s.hold & map[i]) last |= 1 << i;
+    last = 0;
+    if (error == VPAD_READ_SUCCESS) {
+        static const uint32_t map[10] = { VPAD_BUTTON_A, VPAD_BUTTON_B, VPAD_BUTTON_MINUS | VPAD_BUTTON_X, VPAD_BUTTON_PLUS,
+            VPAD_BUTTON_RIGHT | VPAD_STICK_L_EMULATION_RIGHT, VPAD_BUTTON_LEFT | VPAD_STICK_L_EMULATION_LEFT,
+            VPAD_BUTTON_UP | VPAD_STICK_L_EMULATION_UP, VPAD_BUTTON_DOWN | VPAD_STICK_L_EMULATION_DOWN, VPAD_BUTTON_R, VPAD_BUTTON_L | VPAD_BUTTON_Y };
+        hold = s.hold;
+        last = hold & VPAD_BUTTON_STICK_R ? KEY_MENU : formationKey(s.rightStick.x, s.rightStick.y);
+        for (int i = 0; i < 10; i++)
+            if (hold & map[i]) last |= 1 << i;
+    }
+    if (!which) gamepadHeld = hold;
     return last;
 }
 

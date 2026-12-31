@@ -43,16 +43,17 @@ EMULATOR  := ../gba/build-wiiu/emulator.o
 FOLDERS := $(wildcard source/*)
 HEADERS := $(wildcard source/*/*.h ../handheld/*.h) $(BUILD)/game.h
 OBJECTS := $(addprefix $(BUILD)/,game.o switch.o main.o interrupts.o disc.o unused.o log.o report.o crash.o test-script.o \
-    commands.o maps.o draw.o draw-start.o batches.o soft-layers.o two-in-one.o copies.o small-picture.o textures.o kept-vertices.o tv.o letters.o screen.o gx_vertex.o movies.o sound.o sound-chip.o gba-sound.o card.o players.o handhelds.o tv-packer.o drawn-packer.o ports.o adapter.o menu.o rumble.o choices.o gba.o $(if $(PAL),pal.o) $(if $(JPN),jpn.o)) $(EMULATOR)
+    commands.o maps.o draw.o draw-start.o batches.o soft-layers.o two-in-one.o copies.o small-picture.o textures.o kept-vertices.o tv.o letters.o screen.o gx_vertex.o movies.o sound.o sound-chip.o gba-sound.o card.o players.o handhelds.o tv-packer.o drawn-packer.o ports.o second-pad.o adapter.o menu.o rumble.o choices.o gba.o $(if $(PAL),pal.o) $(if $(JPN),jpn.o)) $(EMULATOR)
 VPATH   := $(FOLDERS)
 $(shell mkdir -p $(BUILD))
 COMMA := ,
 
 INCLUDES := $(addprefix -I,$(FOLDERS)) -I$(BUILD) -I$(WUT_ROOT)/include
-FLAGS    := -g $(MACHDEP) -D__WIIU__ -D__WUT__ $(if $(CHECK),-DCHECK_PICTURES) $(if $(SHARE_FROM),-DSHARE_FROM=$(SHARE_FROM)) $(if $(RADIO),-DRADIO=$(RADIO)) $(if $(PAL),-DGAME_PAL) $(if $(JPN),-DGAME_JPN)
+# Cemu stops at the compiler's check that a shared_ptr doesn't have two billion owners, without looking at how many there are
+FLAGS    := -g '-D__builtin_trap()=((void)0)' $(MACHDEP) -D__WIIU__ -D__WUT__ $(if $(CHECK),-DCHECK_PICTURES) $(if $(SHARE_FROM),-DSHARE_FROM=$(SHARE_FROM)) $(if $(RADIO),-DRADIO=$(RADIO)) $(if $(PAL),-DGAME_PAL) $(if $(JPN),-DGAME_JPN)
 CFLAGS   := -O2 $(FLAGS) $(INCLUDES)
 CXXFLAGS := -O2 -fwrapv -Wall $(FLAGS) $(INCLUDES)
-LDFLAGS  := -g $(MACHDEP) $(RPXSPECS) -L$(WUT_ROOT)/lib
+LDFLAGS  := -g $(MACHDEP) $(RPXSPECS) -L$(WUT_ROOT)/lib -Wl,--wrap=GX2GetSystemDRCMode
 
 .PHONY: all page
 .DEFAULT_GOAL := all

@@ -17,6 +17,7 @@ static const struct {
     { "picture", &Choices::sharp, { "original", "sharp" } },
     { "player1", &Choices::playerOne, { "gamepad", "remote", "gamecube", "3ds" } },
     { "gamepadshows", &Choices::wholeGame, { "gba", "game" } },
+    { "secondpad", &Choices::secondPad, { "off", "on" } },
     { "rumble", &Choices::rumble, { "player1", "everyone", "whenhit" } },
     { "remotesound", &Choices::remoteSound, { "off", "on" } },
     { "3ds", &Choices::handhelds, { "off", "on" } },

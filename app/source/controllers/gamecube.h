@@ -59,13 +59,14 @@ struct GameCubePort {
 };
 
 // Wii Remotes are controllers 0-3, GameCube ports 4-7, the GamePad 8 and 3DS systems 9-12. A port is always the player with its own number; port 1 shares
-// player 1 with the GamePad if that plays. A remote or 3DS keeps its player once it has one, also while it sleeps, unless a
+// player 1 with the GamePad if that plays. A second GamePad is 13, and never player 1. A remote or 3DS keeps its player once it has one, also while it sleeps, unless a
 // GameCube controller comes for it. If player 1 uses a 3DS, the first one that joins is player 1, and remotes start at 2
-static const int GAMEPAD = 8, FIRST_3DS = 9, CONTROLLERS = 13;
+static const int GAMEPAD = 8, FIRST_3DS = 9, SECOND_PAD = 13, CONTROLLERS = 14;
+inline bool is3ds(int i) { return i >= FIRST_3DS && i < SECOND_PAD; }
 inline bool movesAround(int i) { return i < 4 || i >= FIRST_3DS; } // It has no player of its own
 
 struct Seats {
-    int player[CONTROLLERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+    int player[CONTROLLERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
     int first = 1; // The first player a remote may be: 1 if the GamePad is player 1
 
     bool handheldFirst = false; // Player 1 uses a 3DS
@@ -89,13 +90,14 @@ struct Seats {
             for (int k = 0; k < CONTROLLERS; k++)
                 if (k != i && movesAround(k) && player[k] >= 0 && owner[player[k]] < 0) owner[player[k]] = k;
             int want = i + first, to = i < 4 && want < 4 && owner[want] < 0 ? want : -1; // Its own number if it can
-            if (handheldFirst && i >= FIRST_3DS && (owner[0] < 0 || !connected[owner[0]])) {
+            if (handheldFirst && is3ds(i) && (owner[0] < 0 || !connected[owner[0]])) {
                 if (owner[0] >= 0) player[owner[0]] = -1; // It may come back as another one
                 to = 0;
             }
-            for (int p = first; p < 4 && to < 0; p++)
+            const int from = i == SECOND_PAD ? 1 : first;
+            for (int p = from; p < 4 && to < 0; p++)
                 if (owner[p] < 0) to = p;
-            for (int p = first; p < 4 && to < 0; p++)
+            for (int p = from; p < 4 && to < 0; p++)
                 if (!connected[owner[p]]) player[owner[p]] = -1, to = p; // Or one whose remote is off
             if (to >= 0) player[i] = to; // Else it goes on sharing its player, if it had one
         }
