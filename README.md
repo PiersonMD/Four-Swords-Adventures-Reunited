@@ -4,7 +4,7 @@
 
 **New in 1.2.0: Tetra's Trackers is in!** The third game mode only ever came out in Japan. Now you can start it from the game's own menu, and it's in English on the US and PAL versions. Those two also need an ISO of your own Japanese copy.
 
-![Four players in Shadow Battle](docs/pictures/shadow-battle.jpg)
+![Four players in Tetra's Trackers](docs/pictures/tetras-trackers.jpg)
 
 The game is on the left of the TV, with each player's GBA screen next to it. When someone walks into a house or a cave, they show
 up on their own little screen, like they did on a real GBA. If player 1 uses the GamePad, their GBA screen is on the GamePad. These screens will also adjust size as needed. If only 1 person is inside, their GBA screen grows in size!
@@ -54,6 +54,8 @@ This method has only been tested on my own Wii U, and with Firefox and Brave so 
 
 <details>
 <summary> More Screenshots </summary>
+
+![Four players in Shadow Battle](docs/pictures/shadow-battle.jpg)
 
 ![Waterfall](docs/pictures/Waterfall-stability.jpg)
 
