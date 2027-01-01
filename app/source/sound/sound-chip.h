@@ -7,4 +7,4 @@ extern uint64_t nextSoundBlock; // When the game has to deliver more, on its clo
 bool soundBlockDue(uint64_t now); // Time for the next one, and the game has it ready
 void startSoundBlock(); // The samples the game set up start playing
 bool soundPartDone(); // The chip has something to say, as a part of a frame is mixed
-void soundChipMessage(); // Passes the chip's message on to the game
+void soundChipMessage(uint32_t *context); // Passes the chip's message on to the game

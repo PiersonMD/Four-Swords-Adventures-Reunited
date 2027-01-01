@@ -13,7 +13,7 @@
 #include "system.h"
 #include "card.h"
 typedef uint32_t u32;
-static const char *const path = APP_FOLDER "fsa-save.gci", *fresh = APP_FOLDER "fsa-save.new", *older = APP_FOLDER "fsa-save.old";
+static const char *const path = APP_FOLDER SAVE_NAME ".gci", *fresh = APP_FOLDER SAVE_NAME ".new", *older = APP_FOLDER SAVE_NAME ".old";
 // What the game's functions for the card return
 enum { DONE = 0, WRONG_FILE = -4, NO_CARD = -3, EXISTS = -7, NO_ROOM = -9, PAST_END = -11, BAD = -128 };
 static const u32 BLOCK = 0x2000, BLOCKS = 251;
@@ -82,7 +82,10 @@ static int saverLoop(int, void *) {
         }
         uint32_t now = changes;
         if (now != saved) {
-            if (writeSave()) {
+            beginWork(true);
+            const bool good = writeSave();
+            endWork();
+            if (good) {
                 saved = now;
                 failures = 0;
                 note("Saved the game");
@@ -104,7 +107,7 @@ void startCard() {
         have = size >= 64 + BLOCK && save.entry.blocks && size == 64 + save.entry.blocks * BLOCK && !memcmp(save.entry.game, GAME_ID, 4);
         note(have ? "Found a saved game" : "The save file isn't one of this game's");
         if (have) break;
-        if (from == path) rename(path, APP_FOLDER "fsa-save.bad"); // Don't write over whatever it is
+        if (from == path) rename(path, APP_FOLDER SAVE_NAME ".bad"); // Don't write over whatever it is
     }
     OSInitSemaphore(&wake, 0);
     saver = (OSThread *)memalign(16, sizeof(OSThread));

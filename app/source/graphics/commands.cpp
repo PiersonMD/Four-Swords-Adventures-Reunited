@@ -1,4 +1,5 @@
 #include "commands.h"
+#include "laundry.h"
 #include <algorithm>
 #include <cstring>
 #include <map>
@@ -32,10 +33,12 @@ static bool pictureLost = false; // Its first commands are gone, as there were t
 
 // --- Which parts of the memory were written ---
 
-// The last write to each 4 KB, counted up
+// The last write to each 4 KB, counted up. In the app with both games, one's memory can be 32 MB behind its tables, as the other's is between
+// them. Until 2026-12-31 this only had room for 32 MB, so there every write counted as one to all textures, which took a third of the time
 uint32_t writeCount = 1;
-static uint32_t written[0x2000];
-static uint32_t pageOf(const void *p) { return std::min<uint32_t>((uint32_t(p) - ((uint32_t)game_extab & ~0xFFFu)) >> 12, 0x1FFF); }
+static const uint32_t PAGES = 0x4000; // 64 MB, all that the graphics chip's addresses reach
+static uint32_t written[PAGES];
+static uint32_t pageOf(const void *p) { return std::min<uint32_t>((uint32_t(p) - ((uint32_t)game_extab & ~0xFFFu)) >> 12, PAGES - 1); }
 
 void memoryWritten(const void *from, uint32_t size) {
     if (!size || size > GAME_MEMORY) return;
@@ -43,6 +46,10 @@ void memoryWritten(const void *from, uint32_t size) {
     for (uint32_t i = pageOf(from), last = pageOf((const uint8_t *)from + size - 1); i <= last; i++) written[i] = writeCount;
 }
 bool writtenSince(const void *from, uint32_t size, uint32_t when) {
+#ifndef GAME_NAVI
+    if (pageOf(from) == PAGES - 1) // Not the game's memory, and all of that would be one page
+        if (const uint32_t last = laundryWritten(from)) return last > when;
+#endif
     for (uint32_t i = pageOf(from), last = pageOf((const uint8_t *)from + size - 1); i <= last; i++)
         if (written[i] > when) return true;
     return false;
@@ -52,7 +59,12 @@ static uint32_t memorySize() { return (uint32_t)game_ram + GAME_MEMORY - (uint32
 static const uint8_t *graphicsMemory(uint32_t a) {
     // Addresses in the commands lose their top bits, some down to 64 MB, so find where in the game's memory they fit
     uint32_t offset = (a - (uint32_t)game_extab) & 0x3FFFFFF;
-    return offset < memorySize() ? game_extab + offset : nullptr;
+    if (offset < memorySize()) return game_extab + offset;
+#ifdef GAME_NAVI
+    return nullptr;
+#else
+    return laundryMemory(offset);
+#endif
 }
 
 // --- Leaving out pictures when drawing can't keep up. The game still does all its steps ---
@@ -106,7 +118,7 @@ static void copied(Gx &g) {
 static void savePicture(int number, const uint8_t *commands, uint32_t size) {
     // Everything needed to draw it somewhere else: the state before it, its commands and the game's memory
     char path[120];
-    snprintf(path, sizeof(path), APP_FOLDER "frame%d.bin", number);
+    snprintf(path, sizeof(path), OWN_FILE("frame%d.bin"), number);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     const uint32_t memory = memorySize(), part = 0x100000;
@@ -130,14 +142,20 @@ bool drawingWaits() { return undrawn; }
 // While the chip is behind, the sound has to go on. So a picture that can't be drawn or shown yet is left for later, and the time
 // goes to the game's other threads
 static OSTime heldSince = 0;
-static bool held = false;
+static bool held = false, forRoom = false;
 static bool mustHold() {
-    if (!inPieces || drawingOff || !(chipBusy() || !roomOnScreens())) return false;
-    if (!heldSince) heldSince = OSGetTime();
+    if (!inPieces || drawingOff) return false;
+    const bool busy = chipBusy();
+    if (!busy && roomOnScreens()) return false;
+    if (!heldSince) heldSince = OSGetTime(), forRoom = !busy;
     return held = OSGetTime() - heldSince < (OSTime)OSMillisecondsToTicks(150); // Something is wrong then
 }
 static void endHold() {
-    if (heldSince) drawStats.waitMicroseconds += OSTicksToMicroseconds(OSGetTime() - heldSince);
+    if (heldSince) {
+        const uint32_t took = OSTicksToMicroseconds(OSGetTime() - heldSince);
+        drawStats.waitMicroseconds += took;
+        if (forRoom) drawStats.roomMicroseconds += took;
+    }
     heldSince = 0;
 }
 
@@ -245,7 +263,7 @@ static uint32_t replayStart, replaySize;
 static void replay(int number) {
     // Draws a picture saved by savePicture as the console would, here or on another console
     char path[120];
-    snprintf(path, sizeof(path), APP_FOLDER "frame%d.bin", number);
+    snprintf(path, sizeof(path), OWN_FILE("frame%d.bin"), number);
     FILE *f = fopen(path, "rb");
     if (!f) return;
     uint32_t header[8];
@@ -268,7 +286,7 @@ static void replay(int number) {
         const uint32_t offset = (a - replayStart) & 0x3FFFFFF;
         return offset < replaySize ? replayMemory + offset : nullptr;
     };
-    state.onDraw = gx.onDraw, state.onCopy = gx.onCopy, state.onList = nullptr;
+    state.onDraw = gx.onDraw, state.onCopy = gx.onCopy, state.onList = nullptr, state.onWhole = gx.onWhole;
     drawingOff = false;
     static const int WARM = 4, TIMES = 20;
     OSTime took = 0;
@@ -314,8 +332,20 @@ bool startCommands() {
 
 // --- The game's functions for these ---
 
+#ifdef GAME_NAVI
+static void showAllPictures() {
+    // The game has two pictures in memory and draws one while the other is on the TV. When its last one isn't on the TV yet, it
+    // throws the new one away and draws it again. Here nothing is shown from its memory, so the last one always counts as shown
+    int16_t *screens = (int16_t *)gameWord(at::screens); // Three addresses, how many there are, then which is drawn, done and shown
+    if (screens) screens[12] = screens[11];
+}
+#endif
+
 extern "C" {
 void game_PPCSync() { // Ends GXFlush
+#ifdef GAME_NAVI
+    showAllPictures();
+#endif
     uint32_t waiting = game_pipe - nextCommand;
     if (!waiting) return;
     if (waiting > 4096 && waiting < PIPE_SIZE / 4) {

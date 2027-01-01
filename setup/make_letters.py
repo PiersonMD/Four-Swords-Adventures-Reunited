@@ -16,7 +16,8 @@ from PIL import Image, ImageDraw, ImageFont
 SMALL_ONES = '--3ds' in sys.argv
 SIZES = (14, 11) if SMALL_ONES else (34, 25)
 ORDER = '<' if SMALL_ONES else '>'
-CHARACTERS = [chr(c) for c in range(32, 127)] + ['\u2039', '\u203a']  # tv.cpp has the two arrows as 127 and 128
+CHARACTERS = [chr(c) for c in range(32, 127)] + ['\u2039', '\u203a']  # Both readers have the two arrows as 127 and 128
+if not SMALL_ONES: CHARACTERS += ['\u2660', '\u2665', '\u2666', '\u2663']  # 129 to 132: what's entered to pair a GamePad
 
 tables, dots = b'', b''
 table_size = len(SIZES) * (4 + 8 * len(CHARACTERS))

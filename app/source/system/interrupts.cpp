@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
+#include "both.h"
 #include "system.h"
 #include "game-names.h"
 #include "commands.h"
@@ -97,7 +98,7 @@ static void runHandler(uint32_t which, uint32_t *context) {
             break;
         case DRAWING_DONE: game(at::GXFinishInterruptHandler, uint32_t(DRAWING_DONE), context); break;
         case SOUND_MEMORY: game(at::__ARHandler, uint32_t(SOUND_MEMORY), context); break;
-        case SOUND_CHIP: soundChipMessage(); break;
+        case SOUND_CHIP: soundChipMessage(context); break;
         case SOUND_OUTPUT: game(at::__AIDHandler, uint32_t(SOUND_OUTPUT), context); break;
         case PORTS: answerPorts(context); break;
         case MOVIE: wakeMovie(); break;
@@ -215,8 +216,23 @@ void game_PPCHalt() {
     }
 }
 
+#if defined(PART) && !defined(GAME_NAVI)
+uint32_t game_OSSetBootDol(uint32_t) { return bootsOther = true, 0; } // The game's third choice in its menu does this
+#endif
+
 void game_OSResetSystem(int reset, uint32_t code, int menu) {
     note("The game asked for a reset (%d, %08X, %d)", reset, (unsigned)code, menu);
+#ifdef PART
+    // As a GameCube does: the program that the game named, or else the disc's first one, with the settings that it kept
+#ifdef GAME_NAVI
+    const bool other = true; // It never names a program, and the disc's first one is the main game. This is its "Return to Title Screen?"
+#else
+    const bool other = bootsOther;
+#endif
+    handover.restarted = other || !reset, handover.code = code;
+    memcpy(handover.settings, game_ram + 0x700000, sizeof(handover.settings));
+    onOurStack(leave, other ? Next::OTHER : Next::SAME);
+#endif
     game_PPCHalt();
 }
 
@@ -251,8 +267,17 @@ bool setUpGame() {
     // What the GameCube's startup leaves at the beginning of memory: the disc's name, and where its list of files is
     uint32_t files[4]; // Main program, list of files, its size, most it can be
     if (!readDisc(game_ram, 0x20, 0) || !readDisc((uint8_t *)files, 16, 0x420)) return false;
+#ifdef MENU_FOR_THREE
+    if (naviThere) files[3] += 96; // For the files that are added
+#endif
     uint32_t list = (GAME_MEMORY - files[3]) & ~31;
     if (!readDisc(game_ram + list, files[2], files[1])) return false;
+#ifdef MENU_FOR_THREE
+    useMenuFiles(game_ram + list, files[2], files[3]);
+#endif
+#ifdef NAVI_ENGLISH
+    useEnglishFiles(game_ram + list);
+#endif
     ram(0x20) = 0x0D15EA5E; // Started normally
     ram(0x24) = 1;
     ram(0x28) = ram(0xF0) = GAME_MEMORY;
@@ -263,6 +288,23 @@ bool setUpGame() {
     ram(0xF8) = BUS_SPEED;
     ram(0xFC) = PROCESSOR_SPEED;
     hw(0) = 0x0C; // The graphics chip's command processor is idle
+    if (handover.restarted) {
+        // What a restart leaves, for OSGetResetCode. The PAL release's library is newer and reads a list, which starts with "yes" and the code
+        ram<uint8_t>(0x30E2) = 1;
+#ifdef GAME_PAL
+        ram(0x30F0) = (uint32_t)&ram(0x2F00);
+        ram(0x2F00) = 1;
+        ram(0x2F04) = handover.code;
+        ram(0x2F0C) = (uint32_t)game_ram + 0x700000; // From here to there OSInit doesn't clear: the settings below
+        ram(0x2F10) = ram(0x2F0C) + sizeof(handover.settings);
+#else
+        ram(0x30F0) = handover.code;
+#endif
+        memcpy(game_ram + 0x700000, handover.settings, sizeof(handover.settings));
+        const uint32_t *kept = (const uint32_t *)handover.settings;
+        note("Started again with code %08X, kept: %08X %08X %08X %08X", (unsigned)handover.code, (unsigned)kept[0], (unsigned)kept[1],
+            (unsigned)kept[2], (unsigned)kept[3]);
+    }
 #ifdef GAME_PAL
     chooseSixtyHertz();
 #endif

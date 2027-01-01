@@ -3,11 +3,14 @@
 #include <cstdint>
 #ifdef GAME_PAL
 #define AT(us, pal, jpn) pal
-#elif defined(GAME_JPN)
+#elif defined(GAME_JPN) || defined(GAME_NAVI)
 #define AT(us, pal, jpn) jpn
 #else
 #define AT(us, pal, jpn) us
 #endif
+#ifdef GAME_NAVI
+#include "navi-names.h"
+#else
 namespace at {
     enum : uint32_t {
         // The system library
@@ -80,3 +83,4 @@ namespace at {
 #endif
     };
 }
+#endif

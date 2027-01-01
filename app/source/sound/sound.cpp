@@ -213,7 +213,7 @@ bool startSound(uint8_t *aram) {
 }
 
 static void saveRecording() {
-    FILE *f = fopen(APP_FOLDER "sound.wav", "wb");
+    FILE *f = fopen(OWN_FILE("sound.wav"), "wb");
     if (!f) return;
     auto le = [](u32 v) { return __builtin_bswap32(v); };
     const u32 head[11] = { 0x52494646, le(36 + recordedSize), 0x57415645, 0x666D7420, le(16), 0x01000200, le(32000), le(128000), 0x04001000,

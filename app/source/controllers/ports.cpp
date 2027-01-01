@@ -41,6 +41,9 @@ void answerPorts(uint32_t *context) {
 bool portsWait() { return asked[0].done || asked[1].done || asked[2].done || asked[3].done; }
 
 bool gbasBusy() {
+#ifdef GAME_NAVI
+    return false;
+#endif
     for (uint32_t i = 0; i < 4; i++) {
         const uint8_t *channel = (uint8_t *)gameAddress(at::gbaChannels) + i * 0xE0;
         const bool swapping = channel[0xD1], linked = *(uint32_t *)(channel + 0x20) == 10;
@@ -90,6 +93,9 @@ static void watchPrison() {
     // Whoever is caught in 4-3 wakes up in prison. If Start is pressed in the one picture where that room is being filled, the game leaves
     // out the Links, the guard and the bars. So nobody can pause from being caught until a second after coming there. Whoever is caught
     // can't move, so they're there once they're suddenly somewhere else
+#ifdef GAME_NAVI
+    return;
+#endif
     static bool before = false, there;
     static uint32_t until;
     static float x, y;

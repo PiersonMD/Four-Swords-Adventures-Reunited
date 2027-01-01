@@ -19,3 +19,7 @@ inline uint64_t hashAll(const void *data, uint32_t size, uint64_t start) { // Th
     memcpy(rest, (const uint8_t *)data + size - left, left);
     return hashOf(rest, 8, hashOf(data, size, start) ^ size);
 }
+
+struct Spread { // For tables by such a number, or by one with its parts next to each other. The usual one only takes the lower half
+    size_t operator()(uint64_t v) const { return (uint32_t(v >> 32) * 0x9E3779B1u) ^ (uint32_t(v) * 0x85EBCA6Bu); }
+};

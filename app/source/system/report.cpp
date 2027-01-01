@@ -16,6 +16,7 @@
 #include "crash.h"
 #include "disc.h"
 #include "folder.h"
+#include "both.h"
 #include "game-names.h"
 #include "gba.h"
 #include "draw.h"
@@ -275,7 +276,7 @@ const char *waitingReports(int &size) {
 static void writeWaiting() {
     static bool started = false;
     if (!waitingSize) return;
-    if (FILE *f = fopen(APP_FOLDER "boot-watch.txt", started ? "a" : "w")) {
+    if (FILE *f = fopen(OWN_FILE("boot-watch.txt"), started || handover.visit > 1 ? "a" : "w")) {
         fwrite(waiting, 1, waitingSize, f);
         fclose(f);
     }
@@ -309,10 +310,13 @@ static void report(bool stuck) {
 }
 
 static void reportBlackScreens() {
+#ifdef GAME_NAVI
+    return;
+#endif
     for (int i = 0; i < 4; i++) {
         const char *about = gbaBlack(i);
         if (!about) continue;
-        FILE *f = fopen(APP_FOLDER "black-screens.txt", "a");
+        FILE *f = fopen(OWN_FILE("black-screens.txt"), "a");
         if (!f) continue;
         fprintf(f, "At frame %u, %u pictures: %s  the game's record of it:", (unsigned)videoFrames, (unsigned)graphicsFrames, about);
         const uint32_t *record = (const uint32_t *)gameAddress(at::gbaChannels + i * 0xE0);
@@ -322,23 +326,83 @@ static void reportBlackScreens() {
     }
 }
 
+#ifdef GAME_NAVI
+static volatile bool slowNow = false; // Pictures were left out in the last second. The profile is of such seconds only
+
+static void noteSecond() {
+    // One line a second, as the reports' averages hide the slow moments
+    static Growth steps, pictures, left, work, wait, room, chip, chipped, asked, sent, fresh, uploads, late, lateTime, idle, reads, gba, mix;
+    static OSTime then = OSGetTime();
+    const float seconds = std::max(0.1f, OSTicksToMilliseconds(OSGetTime() - then) / 1000.0f);
+    then = OSGetTime();
+    const DrawStats now = drawStats;
+    const auto ms = [&](Growth &g, uint32_t value) { return g.since(value) / 1000.0f / seconds; }; // In each second
+    if (waitingSize + 300 > (int)sizeof(waiting)) return;
+    char *to = waiting + waitingSize;
+    const uint32_t leftOut = left.since(skippedPictures);
+    int n = snprintf(to, 300, "SECOND at %u%s: game %.0f, pictures %.0f, left out %u | of 1000 ms: drawing %.0f, chip wait %.0f, TV wait %.0f, idle %.0f, late %.0f in %u",
+        (unsigned)graphicsFrames, menuOpen() ? " MENU" : "", steps.since(videoFrames) / seconds, pictures.since(graphicsFrames) / seconds,
+        (unsigned)leftOut, ms(work, now.cpuMicroseconds), ms(wait, now.waitMicroseconds - now.roomMicroseconds),
+        ms(room, now.roomMicroseconds), OSTicksToMicroseconds(idle.since(idleTicks)) / 1000.0f / seconds, ms(lateTime, heldMicroseconds),
+        (unsigned)late.since(heldFrames));
+    n = std::min(n, 299);
+    n += snprintf(to + n, 300 - n, " | chip %.1f, draws %u of %u, new %u, textures %u, reads %u, GBA %.0f, sound %.0f\n",
+        chip.since(now.chipMicroseconds) / 1000.0f / atLeast1(chipped.since(now.chipPictures)), (unsigned)sent.since(now.draws),
+        (unsigned)asked.since(now.asked), (unsigned)fresh.since(now.converted), (unsigned)uploads.since(now.uploads), (unsigned)reads.since(discReads),
+        ms(gba, gbaStats(0).busyMicroseconds), ms(mix, soundStats.mixMicroseconds));
+    waitingSize = waitingSize + std::min(n, 299);
+    slowNow = graphicsFrames > 1500 && !menuOpen() && leftOut >= 8;
+}
+#endif
+
+static void lookAndWrite(int i, bool stuck, int stuckFor) {
+    reportBlackScreens();
+    if (!ProcUIInForeground() || menuOpen()) return; // The game stands still
+    const bool now = i < 4 || (stuck && stuckFor <= 4);
+    if (now || i % 8 == 0) report(stuck);
+#ifdef GAME_NAVI
+    if (i % 8 == 0) writeWaiting(); // While it's being tested
+#endif
+    if (now || i % 64 == 0) writeWaiting();
+}
+
+#ifdef GAME_NAVI
+static void noteAway() {
+    char step[120];
+    const OSContext &c = gameThread->context;
+    snprintf(step, sizeof(step), "  HOME: still there after 4 s; the game's thread: state %d at %08x from %08x, foreground %d", (int)gameThread->state,
+        (unsigned)c.srr0, (unsigned)c.lr, (int)ProcUIInForeground());
+    noteStep(step);
+}
+#endif
+
 static int watch(int, void *) {
     // Every 2 seconds at the start and when the game gets stuck, then every 16, of which 8 are written at once
     uint32_t last = 0;
     int stuckFor = 0;
+    [[maybe_unused]] int away = 0;
     for (int i = 0; !stopping; i++) {
-        for (int k = 0; k < 20 && !stopping; k++) OSSleepTicks(OSMillisecondsToTicks(100));
+        for (int k = 0; k < 20 && !stopping; k++) {
+            OSSleepTicks(OSMillisecondsToTicks(100));
+#ifdef GAME_NAVI
+            if (k % 10 == 9 && ProcUIInForeground()) noteSecond();
+#endif
+        }
         if (stopping) break;
         const uint32_t frames = videoFrames;
         const bool stuck = frames == last && !menuOpen();
         stuckFor = stuck ? stuckFor + 1 : 0;
         last = frames;
         if (!i) noteStep("8 watching");
-        reportBlackScreens();
-        if (!ProcUIInForeground() || menuOpen()) continue; // The game stands still
-        const bool now = i < 4 || (stuck && stuckFor <= 4);
-        if (now || i % 8 == 0) report(stuck);
-        if (now || i % 64 == 0) writeWaiting();
+        if (!beginWork()) { // The HOME menu is open, or opening
+#ifdef GAME_NAVI
+            if (++away == 3) noteAway(); // In case it froze there. While it's being tested
+#endif
+            continue;
+        }
+        away = 0;
+        lookAndWrite(i, stuck, stuckFor);
+        endWork();
     }
     writeWaiting();
     return 0;
@@ -361,6 +425,9 @@ static void takeSample(OSAlarm *alarm, OSContext *c) {
         OSCancelAlarm(alarm);
         return;
     }
+#ifdef GAME_NAVI
+    if (!slowNow) return;
+#endif
     uint32_t *to = samples[taken], sp = c->gpr[1];
     if (!taken) firstStep = graphicsFrames;
     lastStep = graphicsFrames;
@@ -392,13 +459,15 @@ static int profile(int outside, void *) {
     if (outside) sampleFromOutside();
     while (!outside && taken < SAMPLES && !stopping) OSSleepTicks(OSMillisecondsToTicks(20));
     if (!taken) return 0;
-    FILE *f = fopen(APP_FOLDER "profile.txt", "w");
-    if (!f) return 0;
+    while (!beginWork(stopping)) OSSleepTicks(OSMillisecondsToTicks(20));
+    FILE *f = fopen(OWN_FILE("profile.txt"), "w");
+    if (!f) return endWork(), 0;
     fprintf(f, "%d samples in %d frames; tick is at %08x\n", taken, int(lastStep - firstStep), (unsigned)(uint32_t)&tick);
     for (int i = 0; i < taken; i++)
         fprintf(f, "%08x %08x %08x\n", (unsigned)samples[i][0], (unsigned)samples[i][1], (unsigned)samples[i][2]);
     fclose(f);
     note("Profile saved");
+    endWork();
     return 0;
 }
 

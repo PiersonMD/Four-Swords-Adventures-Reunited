@@ -42,6 +42,7 @@ struct Gx {
     // What to do with a draw (its data is big endian, as sent) and with a copy of the picture; both may be left out
     void (*onDraw)(Gx &, int primitive, int format, int count, const uint8_t *data, int size) = nullptr;
     void (*onCopy)(Gx &) = nullptr;
+    void (*onPalette)(Gx &, uint32_t address) = nullptr; // One goes to texture memory
     void (*onList)(Gx &, uint32_t address, uint32_t size) = nullptr;
     const uint8_t *(*memory)(uint32_t address) = nullptr; // Finds what an address in the commands refers to
 
@@ -101,7 +102,8 @@ struct Gx {
     // number that's new whenever something in it changes, also after going back to an earlier state: the same number, the same values
     enum BpGroup : uint8_t { NO_GROUP, MODE, STAGES, OUTPUT, OFFSET, PALETTE, MAPS_1, PLACES_1, MAPS_2, PLACES_2, MAPS_3, COLORS, LAST, BP_GROUPS };
     struct Versions {
-        uint32_t bp[BP_GROUPS] = {}, layout = 0, coords = 0, viewport = 0, constants = 0; // Layout: of the vertices. Coords: how textures are laid on
+        uint32_t bp[BP_GROUPS] = {}, layout = 0, arrays = 0; // Of the vertices, and where the arrays they come from are
+        uint32_t coords = 0, viewport = 0, constants = 0; // Coords: how textures are laid on
     };
     static inline uint32_t lastVersion = 0, lastApart = 0;
     static BpGroup groupOf(uint32_t reg) {
@@ -124,7 +126,7 @@ struct Gx {
     }
     void renewVersions() { // When the values came from somewhere else
         for (uint32_t &v : versions.bp) v = ++(apart ? lastApart : lastVersion);
-        versions.layout = versions.coords = versions.viewport = versions.constants = ++(apart ? lastApart : lastVersion);
+        versions.layout = versions.arrays = versions.coords = versions.viewport = versions.constants = ++(apart ? lastApart : lastVersion);
     }
 
     void setLayout(uint32_t &to, uint32_t v) {
@@ -134,6 +136,14 @@ struct Gx {
     }
     void setCp(uint32_t reg, uint32_t v) {
         int n = reg & 15;
+        if (reg >= 0xA0 && reg < 0xC0) { // By far the most, as models set all arrays again and again
+            uint32_t &to = reg < 0xB0 ? base[n] : stride[n];
+            if (reg >= 0xB0) v &= 0xFF;
+            if (to == v) return;
+            to = v;
+            versions.arrays = ++(apart ? lastApart : lastVersion);
+            return;
+        }
         switch (reg >> 4) {
             case 3: matrices[0] = v; break;
             case 4: matrices[1] = v; break;
@@ -152,8 +162,6 @@ struct Gx {
                 if (vat[n & 7][(reg >> 4) - 7] != v) sizesKnown = 0;
                 setLayout(vat[n & 7][(reg >> 4) - 7], v);
                 break;
-            case 10: setLayout(base[n], v); break;
-            case 11: setLayout(stride[n], v & 0xFF); break;
         }
     }
     [[gnu::always_inline]] void setBp(uint32_t v, const uint8_t *group) {
@@ -179,7 +187,10 @@ struct Gx {
     }
     [[gnu::noinline]] void setSpecial(uint32_t reg, uint32_t v) {
         if (reg == 0xFE) mask = v & 0xFFFFFF; // For the next register only
-        if (reg == 0x65) palettes[v & 0x3FF] = bp[0x64] << 5; // Where a palette in texture memory came from
+        if (reg == 0x65) { // Where a palette in texture memory came from
+            palettes[v & 0x3FF] = bp[0x64] << 5;
+            if (onPalette) onPalette(*this, bp[0x64] << 5);
+        }
         if (reg == 0x45 && (v & 2)) finish = true;
         if (reg == 0x52) {
             copies++;
@@ -189,7 +200,7 @@ struct Gx {
     static const uint32_t PLACES = 0x78; // Before it there are only the matrices for where things are, which change all the time
     void setXf(uint32_t at, const uint8_t *from, int n) {
         uint32_t *to = xf + at;
-        if (at + n <= PLACES) {
+        if (at + n <= PLACES || (at >= 0x400 && at + n <= 0x500)) { // Or how normals are turned
             for (int i = 0; i < n; i++) to[i] = get(from + i * 4, 4);
             return;
         }
@@ -261,7 +272,7 @@ struct Gx {
                 if (apart && from && !memory(at + size - 1)) from = nullptr; // The game may write something else there meanwhile
                 lists++;
                 if (onList) onList(*this, at, size);
-                if (from && !list) run(from, from + size, true);
+                if (from && !list && !(onWhole && onWhole(*this, from, size))) run(from, from + size, true);
                 p += 8;
             }
             else if (op == KEPT_COMMANDS && !list) {
@@ -311,5 +322,6 @@ struct Gx {
     int sizes[8] = {};
     uint32_t sizesKnown = 0;
     Versions versions; // At the end, as saved pictures begin with the rest
+    bool (*onWhole)(Gx &, const uint8_t *from, uint32_t size) = nullptr; // Returns if it drew a whole list, which then has nothing but draws
     bool apart = false; // It carries out a copy of the commands on another thread (drawn-packer.cpp), so it never stops for others
 };

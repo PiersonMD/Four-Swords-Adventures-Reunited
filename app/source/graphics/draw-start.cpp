@@ -3,16 +3,20 @@
 #include <map>
 #include <coreinit/memdefaultheap.h>
 #include <gx2/clear.h>
+#include <gx2/display.h>
+#include <gx2/event.h>
 #include <gx2/mem.h>
 #include <gx2/registers.h>
 #include <gx2/state.h>
 #include <gx2/utils.h>
 #include "drawing.h"
+#include "laundry.h"
 #include "system.h"
 #include "textures.h"
+#include "tv.h"
 
 extern "C" int screenKeep(GX2Surface *surface); // In screen.c
-extern "C" const uint8_t gx_vertex_gsh[];
+extern "C" const uint8_t gx_vertex_gsh[], lit_vertex_gsh[];
 
 DrawStats drawStats = {};
 uint32_t drawnFrames = 0;
@@ -157,7 +161,10 @@ static void clearAll() {
 using namespace Drawing;
 
 bool startDrawing(Gx &g) {
-    if (!WHBGfxInit() || !loadVertexShader() || !makeBuffers()) return false;
+    if (!WHBGfxInit()) return false;
+    GX2SetTVEnable(FALSE); // Until there's a picture
+    GX2SetDRCEnable(FALSE);
+    if (!loadVertexShader() || !makeBuffers()) return false;
     if (!makePicture(0, GX2_TILE_MODE_DEFAULT)) return false;
 #ifdef CHECK_PICTURES
     if (!makePicture(1, GX2_TILE_MODE_LINEAR_ALIGNED)) return false;
@@ -170,11 +177,29 @@ bool startDrawing(Gx &g) {
     GX2SetupContextStateEx(context, TRUE);
     clearAll();
     g.onDraw = onDraw;
+#ifdef GAME_NAVI // Its models are thousands of small draws. The main game has few, and stays as it was
+    g.onWhole = drawWhole;
+    lightShader = WHBGfxLoadGFDVertexShader(0, lit_vertex_gsh);
+    if (!lightShader) note("No shader for light"); // The processor does it then
+#endif
     g.onCopy = onCopy;
+#ifndef GAME_NAVI
+    startLaundry(g);
+#endif
     return true;
 }
 
-void stopDrawing() { WHBGfxShutdown(); } // It waits for the chip itself, if the screens are still ours
+void stopDrawing(bool closes) {
+    if (!closes) {
+        // The other game comes after this one, and the screens would show memory that's something else by then. They're on again with its first picture
+        waitForScreens();
+        GX2SetTVEnable(FALSE);
+        GX2SetDRCEnable(FALSE);
+        GX2DrawDone();
+        GX2WaitForVsync();
+    }
+    WHBGfxShutdown(); // It waits for the chip itself, if the screens are still ours
+}
 
 bool drawsSharp() { return GxShader::sharp; }
 void drawSharp(bool on) {

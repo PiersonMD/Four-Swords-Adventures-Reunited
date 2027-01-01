@@ -20,6 +20,39 @@
 
 #include "core.h"
 
+GbaClothes gbaClothes[4];
+bool gbaOtherClothes = false;
+const uint8_t *(*gbaBlock)(int player, const uint32_t *rows) = nullptr;
+const uint16_t *gbaBlockColors[4] = {};
+const uint8_t *Gpu2D::spriteColors(const uint8_t *pal, int &player) { // Also says whose blocks are others, or -1
+    player = -1;
+    // His eyes, belt, boots and skin. Enemies and rupees have the same clothes and skin, but not the same eyes
+    static const uint8_t body[18] = { 0x46, 0x7D, 0x2F, 0x7F, 0xDF, 0x17, 0xB2, 0x14, 0xBC, 0x14, 0x0E, 0x15, 0xF4, 0x21, 0xDB, 0x42, 0x9F, 0x5F };
+    if (!gbaOtherClothes || memcmp(pal + 4, body, sizeof(body))) return pal;
+    for (const GbaClothes &c : gbaClothes)
+        if (!memcmp(pal + 22, c.from, 8)) {
+            if (gbaBlock) {
+                player = &c - gbaClothes;
+                return pal;
+            }
+            memcpy(otherColors, pal, 32);
+            memcpy(otherColors + 22, c.to, 8);
+            return otherColors;
+        }
+    return pal;
+}
+
+const uint8_t *Gpu2D::otherBlock(int player, uint32_t address) {
+    const auto block = gbaBlock; // The option may be changing just now
+    if (!block) return nullptr;
+    uint32_t rows[8];
+    for (int i = 0; i < 8; i++) {
+        const uint32_t v = core->memory.read<uint32_t>(address + i * 4), pairs = (v & 0x0F0F0F0F) << 4 | (v >> 4 & 0x0F0F0F0F);
+        rows[i] = __builtin_bswap32(pairs);
+    }
+    return block(player, rows);
+}
+
 Gpu2D::Gpu2D(Core *core): core(core), palette(core->memory.palette), oam(core->memory.oam) {
     // All zero attributes are an 8x8 object at the top, drawn with the layers
     memset(objPass, 2, sizeof(objPass));
@@ -796,7 +829,8 @@ bool Gpu2D::drawObjects(int line, bool window) {
 
                 // Get the object's palette
                 // In 4-bit mode, the object can select from multiple 16-color palettes
-                uint8_t *pal = &palette[0x200 + ((object[2] & 0xF000) >> 12) * 32];
+                int player;
+                const uint8_t *pal = spriteColors(&palette[0x200 + ((object[2] & 0xF000) >> 12) * 32], player);
 
                 // Draw a line of the object
                 for (int j = 0; j < width2; j++) {
@@ -886,14 +920,17 @@ bool Gpu2D::drawObjects(int line, bool window) {
 
             // Get the palette of the object
             // In 4-bit mode, the object can select from multiple 16-color palettes
-            uint8_t *pal = &palette[0x200 + ((object[2] & 0xF000) >> 12) * 32];
+            int player;
+            const uint8_t *pal = spriteColors(&palette[0x200 + ((object[2] & 0xF000) >> 12) * 32], player);
+            const int row = (object[1] & BIT(13)) ? 7 - spriteY % 8 : spriteY % 8;
+            const uint8_t *others = nullptr;
 
             // Draw a line of the object, reading the palette indices of each tile's row at once
             uint32_t indices = 0;
             for (int j = 0; j < width; j++) {
                 if (!(j & 7)) {
                     indices = core->memory.read<uint32_t>(tileBase + (j / 8) * 32);
-
+                    if (player >= 0 && (others = otherBlock(player, tileBase + (j / 8) * 32 - row * 4))) others += row * 8;
                 }
 
                 // Determine the horizontal pixel offset based on whether or not the sprite is horizontally flipped
@@ -902,6 +939,11 @@ bool Gpu2D::drawObjects(int line, bool window) {
 
                 // Get the palette index for the current pixel
                 uint8_t index = (indices >> ((j & 7) * 4)) & 0xF;
+                uint16_t color = U8TO16(pal, index * 2);
+                if (others && others[j & 7]) {
+                    color = gbaBlockColors[player][others[j & 7] - 1];
+                    index = color ? 1 : 0;
+                }
 
                 if (index && type == 2) { // Object window
                     // Mark object window pixels with an extra bit, and don't draw anything
@@ -910,7 +952,7 @@ bool Gpu2D::drawObjects(int line, bool window) {
                 else {
                     // Draw a pixel, marking semi-transparent pixels with an extra bit
                     if (index)
-                        drawObjPixel(offset, ((type == 1) << 25) | BIT(15) | U8TO16(pal, index * 2), priority);
+                        drawObjPixel(offset, ((type == 1) << 25) | BIT(15) | color, priority);
 
                     // Update the priority even if the pixel is transparent
                     // This is a quirky behavior of the GBA

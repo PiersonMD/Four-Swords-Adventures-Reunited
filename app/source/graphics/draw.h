@@ -6,7 +6,7 @@
 #include "gx.h"
 
 bool startDrawing(Gx &gx); // Once, before the game starts
-void stopDrawing();
+void stopDrawing(bool closes); // Or the other game comes after it
 bool drawsSharp();
 void drawSharp(bool on); // Shows pixel art with crisp pixels. Can change at any time
 void drawAnew(); // After the screens were away
@@ -30,6 +30,7 @@ struct DrawStats {
     uint32_t asked, draws, vertices; // What the game wanted, what was sent, and its vertices
     uint32_t culled, kept, converted, keptChecked; // Vertices off the picture, kept from before and newly kept; bytes read for those
     uint32_t chipMicroseconds, chipPictures; // How long the chip took for some of them
+    uint32_t roomMicroseconds; // Of the waiting, for the TV to show earlier pictures. The rest is for the chip
     uint32_t copies, copyBytes; // Pictures the game copied to textures, and the memory they take
 };
 extern DrawStats drawStats;

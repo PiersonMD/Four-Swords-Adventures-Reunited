@@ -245,8 +245,9 @@ struct GxFront {
         const Gx *gx;
         const float *view; // Scale and offset for x, y and z
         int format, size, coords, channels, last = -1;
-        bool general = false, each, lit = false, normals, fromColors = false; // The last: texture coordinates made of colors
-        Input pos, color[2], tex[8];
+        bool general = false, each, lit = false, fromColors = false; // General: only vertex() does it. The last: texture coordinates made of colors
+        bool odd = false; // General not only because of its light (see lit.h)
+        Input pos, normal, color[2], tex[8];
         Coord out[8];
         float m[4][4], fixed[2][4];
         bool vertexColor[2], vertexAlpha[2];
@@ -260,31 +261,48 @@ struct GxFront {
             r.view = view;
             r.size = size;
             if (!r.lasting || r.layoutVersion != g.versions.layout || r.coordsVersion != g.versions.coords) r.setUp(format);
+            else if (r.arraysVersion != g.versions.arrays && !r.moveArrays()) r.setUp(format);
             r.last = -1;
             if (!r.each) r.use(g.xf[0x1018] & 63);
             return r;
         }
 
     private:
-        uint32_t layoutVersion = 0, coordsVersion = 0;
+        uint32_t layoutVersion = 0, arraysVersion = 0, coordsVersion = 0;
         bool lasting = false; // It depends on nothing else
+
+        bool moveArrays() { // When they're all that changed. False if it takes more than that
+            if (odd) return false;
+            bool all = true;
+            auto move = [&](Input &i, int array) {
+                if (i.mode < 2) return;
+                i.array = gx->memory(gx->base[array]), i.stride = gx->stride[array];
+                all = all && i.array;
+            };
+            move(pos, 0);
+            move(normal, 1);
+            for (int i = 0; i < 2; i++) move(color[i], 2 + i);
+            for (int i = 0; i < 8; i++) move(tex[i], 4 + i);
+            arraysVersion = gx->versions.arrays;
+            return all;
+        }
 
         [[gnu::noinline]] void setUp(int f) {
             const Gx &g = *gx;
             format = f;
-            layoutVersion = g.versions.layout, coordsVersion = g.versions.coords;
+            layoutVersion = g.versions.layout, arraysVersion = g.versions.arrays, coordsVersion = g.versions.coords;
             lasting = true;
             lit = fromColors = false;
             static const uint8_t types[8] = { 1, 1, 2, 2, 4, 4, 4, 4 }, colorSizes[8] = { 2, 3, 4, 2, 3, 4, 4, 4 };
             uint32_t lo = uint32_t(g.vcd & 0x1FFFF), hi = uint32_t(g.vcd >> 17), a = g.vat[f][0], b = g.vat[f][1], c = g.vat[f][2];
             int at = __builtin_popcount(lo & 0x1FF);
             each = lo & 1;
-            general = lo & 0x1FE;
+            odd = lo & 0x1FE;
             auto input = [&](int mode, int array, int type, int bytes, int parts, int shift) {
                 Input i = { nullptr, at, mode, type, mode > 1 ? int(g.stride[array]) : 0, bytes, parts, real((127 - shift) << 23) };
                 if (mode > 1) {
                     i.array = g.memory(g.base[array]);
-                    if (!i.array) general = true;
+                    if (!i.array) odd = true;
                 }
                 at += mode == 1 ? bytes * parts : mode ? mode - 1 : 0;
                 return i;
@@ -293,7 +311,10 @@ struct GxFront {
             auto shiftOf = [&](int type, int shift) { return type >= 2 || dequant ? shift : 0; };
             int t = a >> 1 & 7;
             pos = input(lo >> 9 & 3, 0, t, types[t], (a & 1) + 2, shiftOf(t, a >> 4 & 31));
-            if (!pos.mode) general = true;
+            if (!pos.mode) odd = true;
+            t = a >> 10 & 7;
+            normal = { (lo >> 11 & 3) > 1 ? g.memory(g.base[1]) : nullptr, at, int(lo >> 11 & 3), t, int(g.stride[1]), types[t], 3,
+                real((127 - (t == 1 ? 6 : t == 3 ? 14 : 0)) << 23) };
             if (int mode = lo >> 11 & 3)
                 at += mode == 1 ? ((a >> 9 & 1) ? 9 : 3) * types[a >> 10 & 7] : (mode - 1) * ((a >> 9 & 1) && (a >> 31) ? 3 : 1);
             for (int i = 0; i < 2; i++) {
@@ -315,12 +336,12 @@ struct GxFront {
                 vertexAlpha[i] = i >= channels || (alpha & 1);
                 for (int k = 0; k < 4; k++) fixed[i][k] = (material >> (24 - k * 8) & 255) / 255.0f;
             }
-            if (lit) general = true; // It needs normals and lights
+            if (lit && normal.mode > 1 && !normal.array) odd = true;
             coords = std::min(8, int(g.xf[0x103F] & 15));
             uint32_t m0 = g.xf[0x1018], m1 = g.xf[0x1019];
             const int matrices[8] = { int(m0 >> 6 & 63), int(m0 >> 12 & 63), int(m0 >> 18 & 63), int(m0 >> 24 & 63), int(m1 & 63),
                 int(m1 >> 6 & 63), int(m1 >> 12 & 63), int(m1 >> 18 & 63) };
-            for (int i = 0; i < coords && !general; i++) {
+            for (int i = 0; i < coords && !odd; i++) {
                 uint32_t k = g.xf[0x1040 + i], post = g.xf[0x1050 + i];
                 int type = k >> 4 & 7, row = k >> 7 & 31;
                 Coord &o = out[i];
@@ -329,11 +350,11 @@ struct GxFront {
                 if (type >= 2) {
                     o.input = type == 2 ? -1 : -2;
                     fromColors = true;
-                    if (type > 3) general = true;
+                    if (type > 3) odd = true;
                     continue;
                 }
                 if (row && (row < 5 || row > 12)) {
-                    general = true;
+                    odd = true;
                     break;
                 }
                 o.input = row ? row - 4 : 0;
@@ -349,7 +370,7 @@ struct GxFront {
                 }
                 if (g.xf[0x1012] & 1) {
                     if (post & 0x100) {
-                        general = true;
+                        odd = true;
                         break;
                     }
                     for (int r = 0; r < 3; r++) {
@@ -363,6 +384,7 @@ struct GxFront {
                 o.copy = !memcmp(o.m, same, sizeof(same));
                 o.flat = !memcmp(o.m[2], same[2], sizeof(same[2]));
             }
+            general = odd || lit;
         }
 
     public:
@@ -537,6 +559,20 @@ struct GxFront {
             }
             return right < -1 || left > 1 || bottom < -1 || top > 1;
         }
+        [[gnu::always_inline]] void place(int coord, const uint8_t *p, float *t) const {
+            // A texture coordinate that isn't made of a color
+            const Coord &c = out[coord];
+            const Input &in = c.input ? tex[c.input - 1] : pos;
+            float v[3] = {};
+            if (in.mode) numbers(in, find(in, p), v);
+            if (c.copy) {
+                t[0] = v[0];
+                t[1] = v[1];
+                t[2] = 1;
+                return;
+            }
+            for (int r = 0; r < 3; r++) t[r] = c.m[r][0] * v[0] + c.m[r][1] * v[1] + c.m[r][2] * v[2] + c.m[r][3];
+        }
         void rest(const uint8_t *p, GxVertex &o) {
             if (general) {
                 vertex(*gx, format, p, o);
@@ -565,22 +601,14 @@ struct GxFront {
             }
             for (int i = 0; i < coords; i++) {
                 const Coord &c = out[i];
-                float *t = o.tex[i], v[3] = {};
+                float *t = o.tex[i];
                 if (c.input < 0) {
                     t[0] = o.color[-1 - c.input][0];
                     t[1] = o.color[-1 - c.input][1];
                     t[2] = 1;
                     continue;
                 }
-                const Input &in = c.input ? tex[c.input - 1] : pos;
-                if (in.mode) numbers(in, find(in, p), v);
-                if (c.copy) {
-                    t[0] = v[0];
-                    t[1] = v[1];
-                    t[2] = 1;
-                    continue;
-                }
-                for (int r = 0; r < 3; r++) t[r] = c.m[r][0] * v[0] + c.m[r][1] * v[1] + c.m[r][2] * v[2] + c.m[r][3];
+                place(i, p, t);
             }
         }
     };
@@ -663,11 +691,14 @@ struct GxFront {
         int wrapS, wrapT;
         bool smooth;
     };
+    static inline void (*onTexture)(const Gx &g, Texture &t) = nullptr; // Can give it another picture
     static Texture texture(const Gx &g, int map) {
         int r = (map < 4 ? 0x80 : 0xA0) + (map & 3);
         uint32_t mode = g.bp[r], size = g.bp[r + 8], pal = g.bp[r + 0x18];
-        return { (g.bp[r + 0x14] & 0xFFFFFF) << 5, int(size & 1023) + 1, int(size >> 10 & 1023) + 1, int(size >> 20 & 15),
+        Texture t = { (g.bp[r + 0x14] & 0xFFFFFF) << 5, int(size & 1023) + 1, int(size >> 10 & 1023) + 1, int(size >> 20 & 15),
             int(pal >> 10 & 3), g.palettes[pal & 0x3FF], int(mode & 3), int(mode >> 2 & 3), bool(mode >> 4 & 1) };
+        if (onTexture && (t.format == 8 || t.format == 9)) onTexture(g, t);
+        return t;
     }
     static int textureBytes(int w, int h, int format) {
         static const uint8_t bw[16] = { 8, 8, 8, 4, 4, 4, 4, 8, 8, 8, 4, 8, 8, 8, 8, 8 },

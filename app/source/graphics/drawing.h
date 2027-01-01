@@ -46,6 +46,8 @@ extern bool drawing; // The chip is set up for the game's picture
 extern bool known; // It still has the settings of the last draw
 extern bool matrixSet; // It has a matrix that moves the vertices
 void setMatrix(const float (*m)[4]);
+extern GX2VertexShader *lightShader; // The one that works out light (lit_vertex.vsh), only for Navi Trackers
+void useLightShader(const float (*constants)[4], int count); // For the next drawTriangles(). The usual one comes back by itself
 void prepare(); // Starts or goes on drawing the game's picture
 void endTiming(); // The picture's last command was sent
 void drawTriangles(const uint8_t *vertices, uint32_t bytes, uint32_t stride, const uint16_t *indices, uint32_t count);
@@ -79,6 +81,7 @@ struct View {
 View viewOf(const Gx &g);
 extern bool withLight; // This draw also adds its alpha to the picture's: see two-in-one.cpp
 void drawNow(Gx &g, int primitive, int format, int count, const uint8_t *data, int size);
+bool drawWhole(Gx &g, const uint8_t *list, uint32_t bytes); // Returns if it did, for one with nothing but draws
 
 // --- Soft things on a smaller layer (soft-layers.cpp) ---
 

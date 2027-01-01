@@ -384,3 +384,18 @@ void gbaRecord(const char *folder) {
             free(r);
         }
 }
+
+void gbaWear(const uint16_t (*clothes)[2][4], GbaBlock block, const uint16_t *const *colors) {
+    gbaOtherClothes = false;
+    gbaBlock = nullptr;
+    if (!clothes) return;
+    for (int i = 0; i < 4; i++) {
+        for (int k = 0; k < 8; k++) { // The GBA has the lowest byte first
+            gbaClothes[i].from[k] = clothes[i][0][k / 2] >> k % 2 * 8;
+            gbaClothes[i].to[k] = clothes[i][1][k / 2] >> k % 2 * 8;
+        }
+        gbaBlockColors[i] = block ? colors[i] : nullptr;
+    }
+    gbaBlock = block;
+    gbaOtherClothes = true;
+}

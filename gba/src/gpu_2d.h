@@ -24,6 +24,17 @@
 
 class Core;
 
+// Four colors of a sprite's 16 can be drawn as others, as an option of the app. They're the last ones before white, if those before them are
+// Link's. The GBA's own memory stays as it is
+struct GbaClothes {
+    uint8_t from[8], to[8]; // Each lowest byte first
+};
+extern GbaClothes gbaClothes[4];
+extern bool gbaOtherClothes;
+// Or a block of 8 by 8 dots can have other dots. They say which of the colors, from 1, or 0 for the sprite's own
+extern const uint8_t *(*gbaBlock)(int player, const uint32_t *rows); // Its rows have the first dot highest
+extern const uint16_t *gbaBlockColors[4]; // 0 isn't drawn
+
 // What a GBA's picture was drawn from: each line's registers, the memory at its start, and
 // the picture. Registers are kept in the machine's own order, big endian on the Wii U
 struct Gba2DRecord {
@@ -76,6 +87,9 @@ public:
 private:
     Core *core;
     uint8_t *palette, *oam;
+    uint8_t otherColors[32];
+    const uint8_t *spriteColors(const uint8_t *pal, int &player);
+    const uint8_t *otherBlock(int player, uint32_t address);
     uint32_t *framebuffer = nullptr;
     bool objWindow[256] = {};
 

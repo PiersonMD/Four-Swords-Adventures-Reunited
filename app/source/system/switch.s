@@ -149,6 +149,34 @@ oldMenu:
     bctr
 .endif
 
+.ifdef MENU_FOR_THREE
+# The steps of the game's menu, whose first instructions also lead to ours (third-choice.cpp)
+.macro OLD_STEP name, us, pal, frame
+.global \name
+\name:
+    stwu 1,-\frame(1)
+.ifdef GAME_PAL
+    lis 12,game_code+\pal@ha
+    addi 12,12,game_code+\pal@l
+.else
+    lis 12,game_code+\us@ha
+    addi 12,12,game_code+\us@l
+.endif
+    mtctr 12
+    bctr
+.endm
+OLD_STEP oldMake, 0x3DCE44, 0x3D3B10, 80
+OLD_STEP oldDelete, 0x3DCB70, 0x3D383C, 32
+OLD_STEP oldReset, 0x3DC8EC, 0x3D35B8, 32
+OLD_STEP oldIntro, 0x3DC1B8, 0x3D2CE4, 112
+OLD_STEP oldChoose, 0x3DBB48, 0x3D23BC, 32
+OLD_STEP oldChosen, 0x3DB490, 0x3D1BF8, 112
+OLD_STEP oldConfirm, 0x3DAF60, 0x3D16C8, 32
+OLD_STEP oldBack, 0x3DA874, 0x3D0E48, 112
+OLD_STEP oldDraw, 0x3DA2E4, 0x3D08B8, 64
+OLD_STEP oldFade, 0x3D9BA8, 0x3D017C, 64
+.endif
+
 # startGame(function, stack): leaves our stack for the game's for good
 startGame:
     addi 5,1,-256

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turns the game that relink.py linked into an object file that becomes a part of the Wii U app.
 
-    setup/embed.py <us, pal or jpn> <folder with game.elf> <object to write> <functions to replace>...
+    setup/embed.py <us, pal, jpn or navi> <folder with game.elf> <object to write> <functions to replace>...
 
 The console's loader may put the app anywhere, and a GameCube's fixed addresses don't exist there. So in the game's code:
  - addresses of the game's own code and data become references, which the linker and the loader fill in;
@@ -22,8 +22,8 @@ from elf import DATA as HAS_DATA, IN_MEMORY, Elf
 ASSEMBLER = '/opt/devkitpro/devkitPPC/bin/powerpc-eabi-as'
 # The game becomes three pieces: the code, the tables for C++ exceptions that lie within it, and the data
 CODE, TABLES = 0x80003100, 0x80005600
-TABLES_END, DATA = {'us': (0x80021840, 0x8045BD00), 'pal': (0x800219A0, 0x804764C0),
-                    'jpn': (0x80021920, 0x8045C8A0)}[sys.argv[1]]
+TABLES_END, DATA = {'us': (0x80021840, 0x8045BD00), 'pal': (0x800219A0, 0x804764C0), 'jpn': (0x80021920, 0x8045C8A0),
+                    'navi': (0x80006500, 0x801F0BE0)}[sys.argv[1]]
 FUNCTION = 2  # A kind of symbol
 
 # Kinds of relocations: a whole address, its lower or upper half (HA is one more if the lower half counts as negative), and
@@ -35,7 +35,8 @@ RELATIVE = (0, 10, 11, 109)
 # table of letters, but not the bitmap
 NOT_ADDRESSES = {'us': (0x8045CE60, 0x8047A4A8, 0x80499220, 0x80499340, 0x8053B770),
                  'pal': (0x80477620, 0x804935A8, 0x804B6048, 0x804B6168, 0x80558AB0, 0x804B1184),
-                 'jpn': (0x8045D980, 0x8045DA00, 0x804901A8, 0x804902C8, 0x80532480)}[sys.argv[1]]
+                 'jpn': (0x8045D980, 0x8045DA00, 0x804901A8, 0x804902C8, 0x80532480),
+                 'navi': (0x801F9998, 0x801F99C8, 0x80204168, 0x80204208, 0x8027E7B8, 0x802908E0)}[sys.argv[1]]
 AFTER_THE_GAME = ('_stack_end', '_stack_addr', '_db_stack_end', '_db_stack_addr', '__ArenaLo', '__ArenaHi')  # Stacks and free memory
 
 # Instructions, by their first 6 bits
@@ -45,14 +46,23 @@ RETURN = 0x4E800020
 
 # Functions that write to the pipe with its address already in a register, so without 8000 as the lower half
 PIPE_BY_POINTER = ('GXSetProjection', 'GXSetProjectionv', 'GXLoadPosMtxImm', 'GXLoadNrmMtxImm', 'GXLoadTexMtxImm')
-NOT_THE_PIPE = {'us': 0x8005FDA0, 'pal': 0x80060908, 'jpn': 0x8005FE78}[sys.argv[1]]  # The one such store there that goes elsewhere
+NOT_THE_PIPE = {'us': 0x8005FDA0, 'pal': 0x80060908, 'jpn': 0x8005FE78, 'navi': 0x801DF208}[sys.argv[1]]  # The one such store there that goes elsewhere
 # Functions that turn an address into the one the chips use, by adding 80000000. Here both are the same
 PHYSICAL = ('DspBoot__FPFPv_v', 'GDSetArray', 'J3DGDSetTexImgPtr__F11_GXTexMapIDPv', 'J3DGDLoadTlut__FPvUl11_GXTlutSize')
+# Navi Trackers' functions like those have no names, so their instructions are listed. In another one memory's start is used far ahead
+PHYSICAL_AT = {'navi': (0x801594BC, 0x80190600, 0x801907F4)}.get(sys.argv[1], ())
+MEMORY_AT = {'navi': (0x80124B64,)}.get(sys.argv[1], ())
+# Its sound also makes sure that addresses begin with 8, by taking that away and comparing with 0. Here they begin with 1
+CHECKED_AT = {'navi': (0x8005A764, 0x8005A860, 0x8005A8B8, 0x8005AAF8, 0x8005AC08, 0x8005AC88, 0x8005AD94, 0x8005B108, 0x8005B160,
+                       0x8005B1C8, 0x8005B34C)}.get(sys.argv[1], ())
+# and it writes past the cache by adding 40000000, where there is nothing here
+UNCACHED_AT = {'navi': (0x80148040, 0x801484F0)}.get(sys.argv[1], ())
 
 
 SYSTEM_LIBRARY = {'us': ((0x8003F000, 0x80061000), (0x80070600, 0x80070F00), (0x80071C00, 0x80077800)),
                   'pal': ((0x8003F160, 0x80061B68), (0x80071170, 0x80071A70), (0x80072770, 0x8007838C)),
-                  'jpn': ((0x8003F0E0, 0x800610D8), (0x800706E0, 0x80070FE0), (0x80071CE0, 0x80077204))}[sys.argv[1]]
+                  'jpn': ((0x8003F0E0, 0x800610D8), (0x800706E0, 0x80070FE0), (0x80071CE0, 0x80077204)),
+                  'navi': ((0x801BA958, 0x801E1290),)}[sys.argv[1]]
 
 
 def in_system_library(a):
@@ -68,6 +78,9 @@ class Instruction:
 class Game:
     def __init__(self, elf):
         self.elf = elf
+        if sys.argv[1] == 'navi':  # Its library's functions, found by comparing their code with the main game's
+            known = dict(line.split() for line in (pathlib.Path(__file__).resolve().parent / 'navi-names.txt').read_text().splitlines())
+            elf.symbols = [s._replace(name=known.get(f'{s.address:08X}', s.name)) if s.kind == FUNCTION else s for s in elf.symbols]
         self.end = max(s.address + s.size for s in elf.sections if s.flags & IN_MEMORY and s.address)
         self.address = {s.name: s.address for s in elf.symbols if s.name}
         self.image = bytearray(self.end - CODE)
@@ -184,10 +197,16 @@ class Game:
             to = f'game_ram+0x{i.low - 0x8000 << 16:X}'
         elif i.low == 0xE000 and name == 'fn_8042B148':
             to = 'game_lc'
-        elif i.low == 0x8000 and i.a and name in PHYSICAL:
+        elif i.low == 0x8000 and i.a and (name in PHYSICAL or a in PHYSICAL_AT):
             struct.pack_into('>H', self.image, a + 2 - CODE, 0)
             return
-        elif i.low == 0x8000 and not i.a and self.leads_to_memory(a, i.d, end):
+        elif a in UNCACHED_AT:
+            struct.pack_into('>H', self.image, a + 2 - CODE, 0)
+            return
+        elif i.low == 0x8000 and a in CHECKED_AT:
+            struct.pack_into('>H', self.image, a + 2 - CODE, 0xF000)
+            return
+        elif i.low == 0x8000 and not i.a and (a in MEMORY_AT or self.leads_to_memory(a, i.d, end)):
             to = 'game_ram'
         if to:
             self.halves[a + 2] = half(to, '@h')

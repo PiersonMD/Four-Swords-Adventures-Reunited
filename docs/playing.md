@@ -2,10 +2,11 @@
 
 ## What you need
 
-- A Wii U with the **Aroma** environment, and its SD card with about 1.5 GB free
+- A Wii U with the **Aroma** environment, and its SD card with about 1.5 GB free, or 3 GB with Tetra's Trackers on the US or PAL version
 - A disc image (`.iso`) of your own **US**, **PAL** or **Japanese** copy of the game. It says `G4SE01`, `G4SP01` or `G4SJ01` at its start
 - The **BIOS file of your own Game Boy Advance**, `gba_bios.bin`. It's exactly 16 KB
 - The setup page, `four-swords-setup.html`
+- If you like: a disc image of your own **Japanese** copy too, for [Tetra's Trackers](#tetras-trackers)
 - If you like: a Nintendo 3DS or 2DS with **custom firmware**, for each player who wants to use one
 
 ## Setting it up
@@ -27,10 +28,20 @@ Adventures: Reunited (PAL)** in `wiiu/apps/four-swords-reunited-pal` and **(JPN)
 this guide says `four-swords-reunited`, that's their folder. All of them can be on the same card, each with its own ISO, BIOS file,
 options and save.
 
-The Japanese disc also has **Navi Trackers**, which is a program of its own. It isn't in the app yet, so the game's menu skips it.
-
 The PAL version always runs at 60 Hz, so it doesn't ask for 50 or 60. A new save starts in the Wii U's language, if the game has
 it: English, German, French, Spanish or Italian. After that, the game's own options decide.
+
+### Tetra's Trackers
+
+The Japanese release has a third game, **Navi Trackers**, known in English as **Tetra's Trackers**. You start it from the game's own menu, below
+Shadow Battle. To go back to the menu, press Back on its first pages and answer Yes.
+
+- **Japanese version:** it's on your disc already, so you don't need to do anything. It's in Japanese.
+- **US and PAL version:** it isn't on your disc, so you also need a disc image (`.iso`) of your own copy of **Zelda no Densetsu: 4-tsu no
+  Tsurugi +**. Its game ID is `G4SJ01`. Choose it in step 2 of the setup page. The game is in English, with a fan translation, and Tetra
+  speaks Japanese. If you use the zip, copy both ISOs onto the card as the page says. Without the Japanese disc, everything else works the same.
+
+It has a save of its own, `navi-save.gci`, in the same folder as the other one.
 
 ## Controllers
 

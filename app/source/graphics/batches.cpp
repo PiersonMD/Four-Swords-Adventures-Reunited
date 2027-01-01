@@ -16,15 +16,29 @@ OSTime GX2GPUTimeToCPUTime(uint64_t time);
 
 namespace Drawing {
 
+GX2VertexShader *lightShader = nullptr;
+static bool lightOn = false;
+void useLightShader(const float (*constants)[4], int count) {
+    if (!lightOn) GX2SetVertexShader(lightShader);
+    lightOn = true;
+    GX2SetVertexUniformReg(16, count * 4, constants); // After the usual one's
+}
+static void endLight() {
+    if (lightOn) GX2SetVertexShader(vertexGroup.vertexShader);
+    lightOn = false;
+}
+
 // The vertex shader moves everything by a matrix. Only kept vertices need one that does something
 bool matrixSet = true;
 void setMatrix(const float (*m)[4]) {
+    endLight();
     alignas(32) float u[4][4];
     memcpy(u, m, sizeof(u));
     GX2SetVertexUniformReg(0, 16, u);
 }
 static void clearMatrix() {
     static const float same[4][4] = { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+    endLight();
     if (matrixSet) setMatrix(same);
     matrixSet = false;
 }
@@ -91,7 +105,7 @@ void prepare() {
     if (mustWait) waitForChip(bufferTimes[buffer]);
     mustWait = false;
     drawing = true;
-    known = false;
+    known = lightOn = false;
     matrixSet = true;
 }
 

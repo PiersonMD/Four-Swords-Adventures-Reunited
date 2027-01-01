@@ -6,6 +6,7 @@
 struct Test {
     bool on = false; // There's a test.txt
     bool noMovies = false, oldMovies = false; // Skips them, or decodes them with the game's own decoder
+    unsigned language = 0; // The Wii U's number for it, in place of the one in its settings (PAL)
     bool wholeMaps = false; // Sends all of a map each time, so that saved pictures have everything
     bool choosesGbas = false; // The test says which GBAs there are, not the controllers
 #ifdef CHECK_PICTURES
@@ -24,6 +25,7 @@ struct Test {
     uint32_t handheldAt = ~0u; // Acts as if a 3DS joined
     int handhelds = 1; // Or two
     bool wholeGame = false; // The GamePad shows the game too
+    int laundry = 0; // Which clothes the Links wear from the start
     bool handheldDraws = false; // And draws the TV's picture itself
     uint32_t secondPadAt = ~0u; // Acts as if a second GamePad was connected
     uint32_t traceFrame = 0; // Logs who draws in this one

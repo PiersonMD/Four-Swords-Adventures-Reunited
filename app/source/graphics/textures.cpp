@@ -1,7 +1,7 @@
 #include "textures.h"
 #include <algorithm>
 #include <cstring>
-#include <map>
+#include <unordered_map>
 #include <vector>
 #include <coreinit/memdefaultheap.h>
 #include <gx2/mem.h>
@@ -35,7 +35,7 @@ void textureOf(GX2Texture &t, const GX2Surface s) { // A copy, as it may be the 
     GX2InitTextureRegs(&t);
 }
 
-static std::map<uint64_t, Cached *> textures; // By their contents
+static std::unordered_map<uint64_t, Cached *, Spread> textures; // By their contents
 static std::vector<std::pair<uint32_t, Cached *>> leaving; // To free once the chip can't be using them
 
 // --- What a texture holds now. Reading a whole one takes long, so that's only done if the game wrote there, and now and then
@@ -46,7 +46,7 @@ struct Checked {
     uint64_t hash, dots; // The latter without its colors
     uint32_t count, looked;
 };
-static std::map<uint64_t, Checked> checked; // By place, size and format
+static std::unordered_map<uint64_t, Checked, Spread> checked; // By place, size and format
 
 static bool hasPalette(const GxFront::Texture &t) { return t.format >= 8 && t.format <= 10; }
 static int paletteBytes(const GxFront::Texture &t) { return t.format == 8 ? 32 : t.format == 9 ? 512 : 32768; }
@@ -125,7 +125,7 @@ struct Copied {
     Cached *image;
     int w, h;
 };
-static std::map<uint32_t, Copied> copies; // By address
+static std::unordered_map<uint32_t, Copied, Spread> copies; // By address
 
 Cached *textureForCopy(uint32_t address, int w, int h) {
     Copied &to = copies[address];

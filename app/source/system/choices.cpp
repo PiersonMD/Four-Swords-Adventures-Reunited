@@ -22,6 +22,7 @@ static const struct {
     { "remotesound", &Choices::remoteSound, { "off", "on" } },
     { "3ds", &Choices::handhelds, { "off", "on" } },
     { "fps", &Choices::showSpeed, { "off", "on" } },
+    { "laundry", &Choices::laundry, { "clean", "softener", "basket" } },
 };
 
 static bool oldFileSays(const char *path, const char *word) {
@@ -38,6 +39,7 @@ void readChoices() {
     if (test.on) { // Tests say it themselves, so that they always go alike
         choices.sharp = test.sharp;
         choices.wholeGame = test.wholeGame;
+        choices.laundry = test.laundry;
         choices.handhelds = test.handheldAt != ~0u;
         return;
     }

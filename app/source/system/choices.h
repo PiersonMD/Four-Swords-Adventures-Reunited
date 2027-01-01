@@ -14,6 +14,7 @@ struct Choices { // Each is the number of a word in choices.cpp and in the menu,
     int remoteVolume = MOST_VOLUME; // From 1
     int handhelds = false; // 3DS systems can join
     int showSpeed = false;
+    int laundry = 0; // Which clothes the Links wear (laundry.h)
 
     int playerOneCount() const { return handhelds ? 4 : 3; } // How many of them there are to choose from
     void check() { if (playerOne >= playerOneCount()) playerOne = USES_GAMEPAD; }

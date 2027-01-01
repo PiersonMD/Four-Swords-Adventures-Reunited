@@ -6,6 +6,7 @@
 #include <gx2/state.h>
 #include "drawing.h"
 #include "kept-vertices.h"
+#include "lit.h"
 #include "test-script.h"
 #include "textures.h"
 
@@ -439,6 +440,55 @@ void drawNow(Gx &g, int primitive, int format, int count, const uint8_t *data, i
         }
     }
     drawFaces(g, view, reader, primitive, count, data, size);
+}
+
+static void drawLit(Gx &g, const View &view, const Kept &k, GxFront::Reader &reader) {
+    const Lit::Corner *corners = (const Lit::Corner *)k.vertices;
+    const float (*tex)[3] = (const float (*)[3])(corners + k.all);
+    if (Lit::Shader::outside(reader, (const Lit::Box *)(tex + k.all * reader.coords), k.boxCount)) {
+        drawStats.culled += k.all;
+        return;
+    }
+    useSettingsIfChanged(g, view, false, false);
+    if (current.soft) coverLayer();
+    alignas(32) static float constants[Lit::Shader::BEFORE + Lit::Shader::MOST_MATRICES * Lit::Shader::EACH][4];
+    if (k.forChip && lightShader && k.all >= 12 && Lit::Shader::forChip(reader, k.matrices, constants)) {
+        sendBatch();
+        useLightShader(constants, Lit::Shader::BEFORE + k.boxCount * Lit::Shader::EACH);
+        drawTriangles((const uint8_t *)k.forChip, k.all * k.stride + 64, k.stride, k.indices, k.count);
+        drawStats.kept += k.all;
+        return;
+    }
+    uint8_t *to = makeRoom(k.all, k.count, k.stride);
+    clearLines(to - vertexBuffers[buffer], to - vertexBuffers[buffer] + k.all * k.stride);
+    Lit::Shader::places(reader, k.matrices, corners, k.all, to, k.stride);
+    Lit::Shader::colors(reader, corners, tex, k.all, to, k.stride);
+    uint16_t *indices = indexBuffers[buffer] + usedIndices;
+    const uint32_t first = batch.vertices;
+    for (uint32_t i = 0; i < k.count; i++) indices[i] = first + k.indices[i];
+    drawStats.vertices += k.all;
+    addToBatch(k.all, k.count);
+}
+
+bool drawWhole(Gx &g, const uint8_t *list, uint32_t bytes) {
+    static const uint32_t WORTH_IT = 128; // Bytes: also leaves out the many lists that only set a matrix or two
+    if (bytes < WORTH_IT || list[0] < 0x80 || list[0] >= 0xA8) return false;
+    const int format = list[0] & 7, size = g.vertexSizeOf(format);
+    if (drawingOff) return onlyDraws(list, bytes, format, size);
+    if ((g.bp[GEN_MODE] >> 14 & 3) == 3) return false;
+    const View view = viewOf(g);
+    if (view.scissor.x1 <= view.scissor.x0 || view.scissor.y1 <= view.scissor.y0) return false;
+    GxFront::Reader &reader = GxFront::Reader::of(g, format, size, &view.scaleX);
+    const bool lit = Lit::Shader::can(reader);
+    if (!lit && (reader.general || reader.each || !reader.pos.mode)) return false;
+    Kept *k = findKeptList(g, reader, format, list, bytes, size);
+    if (!k) return false;
+    drawHeld();
+    if (!drawing) prepare();
+    GxFront::Reader &again = GxFront::Reader::of(g, format, size, &view.scaleX); // As what was held had others
+    if (lit) drawLit(g, view, *k, again);
+    else drawKept(g, view, *k, again, k->all);
+    return true;
 }
 
 } // namespace Drawing

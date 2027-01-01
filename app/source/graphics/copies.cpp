@@ -78,7 +78,7 @@ static void savePicture() {
     GX2DrawDone();
     GX2Invalidate(GX2_INVALIDATE_MODE_CPU, plain.image, plain.imageSize);
     char path[120];
-    snprintf(path, sizeof(path), APP_FOLDER "shot%d.ppm", pictureNumber);
+    snprintf(path, sizeof(path), OWN_FILE("shot%d.ppm"), pictureNumber);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     fprintf(f, "P6 %d %d 255\n", W, H); // One pixel for each of the game's
@@ -96,7 +96,7 @@ static void saveForTests() {
     pictureWanted = false;
     savePicture();
     char path[120];
-    snprintf(path, sizeof(path), APP_FOLDER "gba%d.ppm", pictureNumber);
+    snprintf(path, sizeof(path), OWN_FILE("gba%d.ppm"), pictureNumber);
     if (gbaPorts) saveGbaScreens(path);
 }
 

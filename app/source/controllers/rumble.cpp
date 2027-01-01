@@ -55,6 +55,9 @@ static int hitFor[4]; // Frames that each player's hit still rumbles
 static int sinceHit = 1000; // Frames since anyone's
 
 static void lookForHits() {
+#ifdef GAME_NAVI
+    return;
+#endif
     struct Seen {
         uint32_t link;
         int hearts;

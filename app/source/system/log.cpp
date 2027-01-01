@@ -1,6 +1,8 @@
 #include "log.h"
+#include "both.h"
 #include "folder.h"
 #include "system.h"
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <coreinit/time.h>
@@ -15,7 +17,7 @@ void startLog() { gameThread = OSGetCurrentThread(); }
 static void writeLine(const char *text) {
     // Closed after every line, so that a crash can't lose any
     static bool started = false;
-    if (FILE *log = fopen(APP_FOLDER "boot-log.txt", started ? "a" : "w")) {
+    if (FILE *log = fopen(OWN_FILE("boot-log.txt"), started || handover.visit > 1 ? "a" : "w")) {
         fprintf(log, "%s\n", text);
         fclose(log);
     }
@@ -51,12 +53,30 @@ void note(const char *format, ...) {
 
 void noteStep(const char *step) {
     static bool started = false;
-    if (FILE *f = fopen(APP_FOLDER "start-steps.txt", started ? "a" : "w")) {
+    if (FILE *f = fopen(OWN_FILE("start-steps.txt"), started || handover.visit > 1 ? "a" : "w")) {
         fprintf(f, "%s\n", step);
         fclose(f);
     }
     started = true;
 }
+
+static std::atomic<int> working{ 0 };
+static std::atomic<bool> resting{ false };
+
+bool beginWork(bool must) {
+    working++; // Before looking, or restWork could miss it
+    if (!resting || must) return true;
+    working--;
+    return false;
+}
+void endWork() { working--; }
+bool restWork(int milliseconds) {
+    resting = true;
+    const OSTime from = OSGetTime();
+    while (working && OSGetTime() - from < (OSTime)OSMillisecondsToTicks(milliseconds)) OSSleepTicks(OSMillisecondsToTicks(1));
+    return !working;
+}
+void allowWork() { resting = false; }
 
 void waitForEnd(OSThread *thread, const char *name, int seconds) {
     // Looks now and then instead of only joining: a thread that waits to join can't be suspended, and the reports do that

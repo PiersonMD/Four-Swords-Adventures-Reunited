@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Links the game's original code from the pieces that fsa-decomp splits the disc's program into.
 
-    setup/relink.py <G4SE01, G4SP01 or G4SJ01> <fsa-decomp> <output folder> [address of the first section]
+    setup/relink.py <G4SE01, G4SP01, G4SJ01 or G4SJ01_NT> <fsa-decomp> <output folder> [address of the first section]
+
+G4SJ01_NT is Navi Trackers, the other program on the Japanese disc.
 
 The result, game.elf, is the same program as on the disc, but it also says where every address is used. That's what
 embed.py needs for moving the game into a Wii U app. This compares the result with the disc's program, and fails if
 anything is different. Another address than the GameCube's shows whether every address really follows.
 """
-import pathlib, re, struct, subprocess, sys
+import json, pathlib, re, struct, subprocess, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from elf import DATA, Elf
 
 LINKER = '/opt/devkitpro/devkitPPC/bin/powerpc-eabi-ld'
+NAVI = 'G4SJ01_NT'
 FIRST = 0x80003100  # The first section on a GameCube
 SECTIONS = ['.init', 'extab', 'extabindex', '.text', '.ctors', '.dtors', '.rodata', '.data', '.sdata', '.sdata2']  # In memory's order
 
@@ -25,7 +28,7 @@ class Disc:
     """The disc's program: main.dol has a header with where each part is in the file and in memory."""
 
     def __init__(self, decomp, game):
-        self.bytes = (decomp / f'orig/{game}/sys/main.dol').read_bytes()
+        self.bytes = (decomp / ('orig/G4SJ01/files/DOL/framework.dol' if game == NAVI else f'orig/{game}/sys/main.dol')).read_bytes()
         h = struct.unpack_from('>57I', self.bytes, 0)
         parts = sorted((h[18 + i], h[36 + i], h[i]) for i in range(18) if h[36 + i])  # Address, size and place in the file
         if len(parts) != len(SECTIONS):
@@ -40,8 +43,13 @@ class Disc:
         return struct.unpack_from(f'>{size // 4}I', self.bytes, self.start[section] + address - self.place[section])
 
 
-def find_objects(decomp, game):
+def find_objects(decomp, game, out):
     """The pieces, in the order of fsa-decomp's own link."""
+    if game == NAVI:  # Not a part of that. Its tool can split it in a few seconds
+        folder = out / 'split'
+        subprocess.run([decomp / 'build/tools/dtk', 'dol', 'split', '--no-update', f'config/{game}/config.yml', folder], cwd=decomp, check=True,
+                       capture_output=True)
+        return [str(decomp / u['object']) for u in json.loads((folder / 'config.json').read_text())['units'] if u['object']]
     ninja = (decomp / 'build.ninja').read_text().replace('$\n', ' ')
     line = next((l for l in ninja.splitlines() if re.match(rf'build build/{game}/main\.elf\b', l)), None)
     if not line:
@@ -69,7 +77,7 @@ def linker_tables(decomp, game, disc, shift):
     return places, lines, expected
 
 
-def linker_script(disc, shift, table_places, table_lines):
+def linker_script(game, disc, shift, table_places, table_lines):
     script = 'ENTRY(__start)\nSECTIONS\n{\n'
     for section, address in sorted(disc.place.items(), key=lambda x: x[1]):
         # The C++ exception setup has to run before everything else
@@ -81,7 +89,7 @@ def linker_script(disc, shift, table_places, table_lines):
     script += f'    _SDA_BASE_ = 0x{disc.place[".sdata"] + 0x8000 + shift:08X};\n'
     script += f'    _SDA2_BASE_ = 0x{disc.place[".sdata2"] + 0x8000 + shift:08X};\n'
     # The stacks and free memory follow the last section, as in fsa-decomp's ldscript.lcf
-    stack = round_up(disc.end + 0x10004, 8)
+    stack = round_up(disc.end + (0x10000 if game == NAVI else 0x10004), 8)
     values = {'_stack_end': disc.end, '_stack_addr': stack, '_db_stack_end': stack, '_db_stack_addr': stack + 0x2000,
               '__ArenaLo': round_up(stack + 0x2000, 32), '__ArenaHi': 0x81700000, **table_places,
               '_ctors': disc.place['.ctors'], '_dtors': disc.place['.dtors']}
@@ -135,7 +143,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     disc = Disc(decomp, game)
     places, lines, expected = linker_tables(decomp, game, disc, shift)
-    link(out, linker_script(disc, shift, places, lines), find_objects(decomp, game))
+    link(out, linker_script(game, disc, shift, places, lines), find_objects(decomp, game, out))
     sys.exit(not compare(disc, Elf(out / 'game.elf'), shift, expected))
 
 

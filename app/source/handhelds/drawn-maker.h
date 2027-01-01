@@ -64,6 +64,7 @@ public:
         g.onDraw = [](Gx &g, int p, int f, int n, const uint8_t *d, int size) { if (now->fresh < AT_ONCE) now->draw(g, p, f, n, d, size); };
         g.onCopy = [](Gx &g) { now->copy(g); };
         g.onList = nullptr;
+        g.onWhole = nullptr;
         clear = (g.bp[0x4F] & 255) << 24 | (g.bp[0x50] >> 8 & 255) << 16 | (g.bp[0x50] & 255) << 8 | (g.bp[0x4F] >> 8 & 255);
         failed = nullptr, groundOf = nullptr;
         play();

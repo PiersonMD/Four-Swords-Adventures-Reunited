@@ -2,14 +2,14 @@
 
 const COMPRESSED = 0x08000000, NO_CONTENT = 8, CHECKSUMS = 0x80000003;
 
-// Fills in the game's program. The recipes say for each word whether it's the disc's (0), the app's (1), or half of each (2)
-async function addGame(sections, program) {
+// Fills in a game's program. The recipes say for each word whether it's the disc's (0), the app's (1), or half of each (2)
+async function addGame(sections, program, recipes) {
     const file = new DataView(program.buffer, program.byteOffset, program.byteLength), pieces = [];
     for (let i = 0; i < 18; i++) {
         const size = file.getUint32((36 + i) * 4);
         if (size) pieces.push({ address: file.getUint32((18 + i) * 4), size, start: file.getUint32(i * 4) });
     }
-    for (const recipe of PACKAGE.recipes) {
+    for (const recipe of recipes) {
         const section = sections[recipe.section], out = new DataView(section.buffer, section.byteOffset);
         const runs = new DataView((await unpack(fromBase64(recipe.runs))).buffer);
         let at = recipe.start, address = recipe.address, piece = pieces[0];
@@ -27,15 +27,19 @@ async function addGame(sections, program) {
     }
 }
 
-async function buildApp(program) {
-    if (program.length !== PACKAGE.program.size || crc32(program) !== PACKAGE.program.crc)
-        throw new Error('The game\'s program on this disc isn\'t the original one, so it can\'t be used. It may be a modified or damaged copy.');
+// The programs: the game's, and the one of Navi Trackers. Without that, its places stay empty and the menu doesn't offer it
+async function buildApp(programs) {
+    programs.forEach((program, i) => {
+        if (program && (program.length !== PACKAGE.programs[i].size || crc32(program) !== PACKAGE.programs[i].crc))
+            throw new Error(`The program ${i ? 'of Navi Trackers' : 'of the game'} on this disc isn't the original one, so it can't be used. It may be a modified or damaged copy.`);
+    });
     const contents = [];
     for (const s of PACKAGE.sections) contents.push(s.content ? await unpack(fromBase64(s.content)) : new Uint8Array(0));
-    await addGame(contents, program);
+    for (const [i, program] of programs.entries()) if (program) await addGame(contents, program, PACKAGE.programs[i].recipes);
 
     // The app has a checksum of each of its sections, which shows whether this gave exactly the app it should
     const checks = new DataView(contents[PACKAGE.sections.findIndex(s => s.header[1] === CHECKSUMS)].buffer);
+    if (!programs[1]) for (const [i, crc] of Object.entries(PACKAGE.checksWithoutNavi)) checks.setUint32(i * 4, crc);
     PACKAGE.sections.forEach((s, i) => {
         if (s.content && s.header[1] !== CHECKSUMS && crc32(contents[i]) !== checks.getUint32(i * 4))
             throw new Error(`Something went wrong while making the app (part ${i}).`);

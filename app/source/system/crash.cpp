@@ -57,15 +57,16 @@ static int length;
 static OSThread *game_, *writer;
 
 static int writeReport(int, void *) {
+    if (!length) return 0; // Nothing crashed: stopWatching only wants this thread to end
     // Without a FILE, as that needs the memory list, which may be what broke
-    int f = open(APP_FOLDER "crash.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int f = open(OWN_FILE("crash.txt"), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (f >= 0) {
         write(f, text, length);
         close(f);
     }
     int size;
     const char *reports = waitingReports(size);
-    if (size && (f = open(APP_FOLDER "boot-watch.txt", O_WRONLY | O_CREAT | O_APPEND, 0666)) >= 0) {
+    if (size && (f = open(OWN_FILE("boot-watch.txt"), O_WRONLY | O_CREAT | O_APPEND, 0666)) >= 0) {
         write(f, reports, size);
         close(f);
     }
@@ -130,7 +131,7 @@ static int report(int, void *) {
 }
 
 void watchForCrashes() {
-    remove(APP_FOLDER "crash.txt");
+    remove(OWN_FILE("crash.txt"));
     OSThread *me = OSGetCurrentThread();
     stackTop = (uint32_t)me->stackStart;
     stackBottom = (uint32_t)me->stackEnd;
@@ -156,4 +157,10 @@ void stopWatching() {
         noteStep(step);
     }
     waitForEnd(reporter, "the crash watcher");
+#ifdef PART // The other game goes on after this one, so nothing may stay behind
+    if (kind < 0) {
+        OSResumeThread(writer);
+        waitForEnd(writer, "the crash writer");
+    }
+#endif
 }

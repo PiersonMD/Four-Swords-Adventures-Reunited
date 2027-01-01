@@ -4,6 +4,7 @@
 #include "game-names.h"
 #include "region.h"
 #include "system.h"
+#include "test-script.h"
 
 // --- 60 Hz ---
 // The game can do both, and has movies for both. With 50 Hz it leaves out every sixth step and draws more lines. Everything
@@ -36,6 +37,7 @@ static uint32_t readLanguage() {
     const UCError problem = UCReadSysConfig(settings, 1, &wanted);
     UCClose(settings);
     if (problem < 0) return ENGLISH;
+    if (test.language) language = test.language;
     switch (language) {
         case 2: return FRENCH;
         case 3: return GERMAN;

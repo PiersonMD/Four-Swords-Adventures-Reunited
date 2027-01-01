@@ -30,20 +30,30 @@
         <label class="pick"><input type="file" id="game"><b>Choose the ISO file</b><i id="game-says">Nothing chosen yet</i></label>
     </section>
 
+    <section class="step" id="step-navi">
+        <h2><span>2</span> Navi Trackers <small>(optional)</small></h2>
+        <div id="navi-pick">
+            <p>The Japanese release has a third game, known in English as Tetra's Trackers. To get it in the menu too, in English, choose a disc image (.iso) of your own copy of
+               <strong>Zelda no Densetsu: 4-tsu no Tsurugi +</strong>. Its game ID is <strong>G4SJ01</strong>. It needs another 1.4&nbsp;GB on the SD card.</p>
+            <label class="pick"><input type="file" id="navi"><b>Choose the Japanese ISO file</b><i id="navi-says">Not chosen. The rest of the game works without it</i></label>
+        </div>
+        <p id="navi-own" hidden>It's on your disc already, and will be in the menu.</p>
+    </section>
+
     <section class="step" id="step-bios">
-        <h2><span>2</span> Choose the GBA BIOS</h2>
+        <h2><span>3</span> Choose the GBA BIOS</h2>
         <label class="pick"><input type="file" id="bios"><b>Choose the BIOS file</b><i id="bios-says">Nothing chosen yet</i></label>
     </section>
 
     <section class="step" id="step-look">
-        <h2><span>3</span> The icon <small>(optional)</small></h2>
+        <h2><span>4</span> The icon <small>(optional)</small></h2>
         <p>The icon is made from your disc. You can use a picture of your own instead.</p>
         <div class="look"><canvas id="icon" width="128" height="128"></canvas><canvas id="tv" width="256" height="144"></canvas>
             <label class="pick small"><input type="file" id="own" accept="image/*"><b>Use my own picture</b></label></div>
     </section>
 
     <section class="step" id="step-make">
-        <h2><span>4</span> Put it on the SD card</h2>
+        <h2><span>5</span> Put it on the SD card</h2>
         <div class="ways">
             <div id="way-card"><button id="to-card" disabled>Write to the SD card</button>
                 <p>Choose the SD card itself when asked, not a folder on it. Copies the game too, which takes a few minutes. Your saved games stay as they are.</p></div>
@@ -56,7 +66,7 @@
 
     <footer>
         <p>Then put the card in the Wii U, start Aroma, and open <strong>Four Swords Adventures: Reunited</strong> from the Wii U Menu.</p>
-        <p>This page contains none of the game. It isn't made or supported by Nintendo.</p>
+        <p>This page doesn't include the game: you need your own disc. It isn't made or supported by Nintendo.</p>
     </footer>
 </main>
 <script>
@@ -64,6 +74,7 @@ const PACKAGES = "PACKAGES"; // One for each release of the game
 let PACKAGE = null; // The one for the chosen disc
 /* files.js */
 /* disc.js */
+/* differences.js */
 /* app.js */
 /* pictures.js */
 /* page.js */

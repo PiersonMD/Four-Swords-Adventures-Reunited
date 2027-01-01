@@ -1,7 +1,10 @@
 #include "adapter.h"
 #include "gamecube.h"
+#include "log.h"
 #include <cstring>
 #include <coreinit/mutex.h>
+#include <coreinit/thread.h>
+#include <coreinit/time.h>
 #include <nsyshid/hid.h>
 
 volatile uint32_t adapterReports = 0, adapterErrors = 0;
@@ -83,6 +86,10 @@ void startAdapter() {
 void stopAdapter() {
     if (!on) return;
     on = false;
+    // Its last report is still on the way. It comes within some milliseconds, and after it nothing asks for another. Otherwise it could
+    // arrive when the game's variables are gone
+    for (int wait = 0; wait < 100 && adapterThere && (reading || telling); wait++) OSSleepTicks(OSMillisecondsToTicks(2));
+    if (adapterThere && (reading || telling)) noteStep("  the adapter's last report DIDN'T COME");
     HIDDelClient(&client);
 }
 void updateAdapter() {

@@ -24,9 +24,9 @@ static void allow() {
     note("Two GamePads allowed: %d", error);
 }
 
-static void endPairing() {
+static void endPairing(bool finished = false) {
     if (!pairing) return;
-    CCRSysStopPairing();
+    if (!finished) CCRSysStopPairing();
     CCRSysExit();
     pairing = false;
 }
@@ -61,31 +61,36 @@ void startSecondPad() {
 
 void pairSecondPad() {
     static const int SECONDS = 120;
-    static const char *const symbols[4] = { "Spade", "Heart", "Diamond", "Club" };
     if (pairing) return;
+    if (secondPadThere && test.secondPadAt == ~0u) { // Pairing it again made both GamePads lose their connection
+        showMessage("The second GamePad is already connected", "It doesn't need to be paired again", 8);
+        return;
+    }
     uint32_t pin = 0;
     CCRSysInit();
     pairing = true;
     int error = CCRSysGetPincode(&pin);
     if (!error) error = CCRSysStartPairing(1, SECONDS);
-    note("Pairing a second GamePad: %d", error);
+    note("Pairing a second GamePad: %d, code %04u", error, unsigned(pin));
     if (error) {
         endPairing();
         showMessage("The GamePad couldn't be paired", "Try again from the options", 8);
         return;
     }
-    const auto symbol = [&](int unit) { return symbols[pin / unit % 10 & 3]; };
+    if (test.secondPadAt != ~0u) pin = 123; // All four
+    // Symbols rather than their names, which aren't the same in every language. The letters have them from 129 on
+    const auto symbol = [&](int unit) { return 129 + (pin / unit % 10 & 3); };
     char text[64];
-    snprintf(text, sizeof(text), "%s, %s, %s, %s", symbol(1000), symbol(100), symbol(10), symbol(1));
-    showMessage(text, "Press SYNC on the second GamePad, then enter these", SECONDS);
+    snprintf(text, sizeof(text), "Pairing code:  %c %c %c %c", symbol(1000), symbol(100), symbol(10), symbol(1));
+    showMessage(text, "Press SYNC on the second GamePad, then enter this code", SECONDS);
 }
 
 static void updatePairing() {
-    if (!pairing) return;
+    if (!pairing || test.secondPadAt != ~0u) return; // Cemu says at once that it's finished, and the code couldn't be seen
     const CCRSysPairingState state = CCRSysGetPairingState();
     if (state == CCR_SYS_PAIRING_IN_PROGRESS) return;
     note("Pairing ended: %d", state);
-    endPairing();
+    endPairing(state == CCR_SYS_PAIRING_FINISHED);
     if (state == CCR_SYS_PAIRING_FINISHED) showMessage("Second GamePad paired", "It connects by itself from now on", 6);
     else showMessage("The GamePad wasn't paired", "Try again from the options", 8);
 }

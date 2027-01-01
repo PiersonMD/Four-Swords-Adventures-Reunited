@@ -1,5 +1,6 @@
 // Four Swords Adventures on the Wii U: starts everything, runs the game, and closes when the HOME menu says so
 #include <csetjmp>
+#include <malloc.h>
 #include <coreinit/thread.h>
 #include <padscore/kpad.h>
 #include <padscore/wpad.h>
@@ -10,6 +11,7 @@
 #include <whb/proc.h>
 #include <whb/sdcard.h>
 #include "adapter.h"
+#include "both.h"
 #include "card.h"
 #include "choices.h"
 #include "commands.h"
@@ -34,6 +36,24 @@
 
 static volatile bool released = false; // The system has the screens
 static jmp_buf closing; // The game never returns, so closing the app jumps out of it
+Handover handover = {};
+bool bootsOther = false;
+#ifdef PART
+bool canLeave() { return true; }
+void leave(Next to) {
+    noteStep(to == Next::OTHER ? "8 going to the other game" : "8 starting anew");
+    longjmp(closing, 1 + int(to));
+}
+#endif
+
+static void restOthers() {
+    // On 2026-12-30 Navi Trackers froze here on a console, less than two seconds after its reports, which it wrote every 16 seconds, had been
+    // written. So nothing writes files or stops the game's thread while the screens go, and no picture is on its way to them
+    if (!restWork(3000)) noteStep("  HOME: the reports or the save DIDN'T END");
+    GX2DrawDone();
+    if (!waitForScreens()) noteStep("  HOME: the last picture ISN'T SHOWN");
+    noteStep("  HOME: nothing more is drawn");
+}
 
 bool tick() {
     // Under the HOME menu the screens belong to the system, and drawing anything would hang the console. So stay here until
@@ -44,14 +64,14 @@ bool tick() {
         // had heard that everything was drawn, and the console sometimes hung when the HOME button was pressed
         const ProcUIStatus status = ProcUIProcessMessages(TRUE);
         if (status == PROCUI_STATUS_EXITING || test.closes) {
+            allowWork();
             ProcUIShutdown();
             noteStep("9 closing");
             longjmp(closing, 1);
         }
         if (status == PROCUI_STATUS_IN_FOREGROUND && !released) break;
         if (status == PROCUI_STATUS_RELEASE_FOREGROUND) {
-            noteStep("  HOME: nothing more is drawn");
-            GX2DrawDone();
+            restOthers();
             ProcUIDrawDoneRelease(); // They go in the next turn, which only comes back when they do, or to close
         }
         away = true;
@@ -59,11 +79,13 @@ bool tick() {
     if (graphicsFrames >= test.screensAwayAt) {
         test.screensAwayAt = ~0u;
         away = true;
+        restOthers();
         handheldsLeave(nullptr);
         note("Screens given back and taken again: %s", screenAway() ? "fine" : "failed");
         handheldsReturn(nullptr);
     }
     if (away) {
+        allowWork();
         drawAnew();
         noteStep("  back from it");
     }
@@ -93,12 +115,19 @@ static void noteLeaving() {
 }
 
 static void startSystem() {
+#ifndef PART // Or both.cpp has done these
     WHBMountSdCard();
+#endif
     noteStep("1 card ready");
+#ifndef PART
     WHBProcInit();
+#endif
     noteStep("2 connected to the system");
-    KPADInit();
-    WPADEnableURCC(TRUE); // Pro Controllers
+    if (!handover.remotesOn) {
+        KPADInit();
+        WPADEnableURCC(TRUE); // Pro Controllers
+        handover.remotesOn = true;
+    }
     noteStep("3 Wii Remotes started");
     startAdapter();
     noteStep("4 GameCube adapter allowed");
@@ -164,14 +193,14 @@ static bool startParts() {
 }
 
 // In this order, as anything else might hang the console
-static void stopControllers() {
+static void stopControllers(bool closes) {
     stopRumble();
     stopAdapter();
-    KPADShutdown();
+    if (closes) KPADShutdown();
     noteStep("13 controllers let go");
 }
 
-static void stopParts() {
+static void stopParts(bool closes) {
     stopReports();
     noteStep("  reports stopped");
     stopHandhelds();
@@ -184,8 +213,8 @@ static void stopParts() {
     stopGbaSound();
     stopSound();
     noteStep("12 sound stopped");
-    stopControllers();
-    stopDrawing();
+    stopControllers(closes);
+    stopDrawing(closes);
     stopSecondPad();
     noteStep("  graphics stopped");
     stopWatching(); // Last, so that a crash in any of these gets reported
@@ -193,26 +222,44 @@ static void stopParts() {
 
 static void stopSystem() {
     noteStep("14 closed");
+#ifndef PART
     WHBUnmountSdCard();
     WHBProcShutdown();
+#endif
 }
 
+#ifdef PART
+extern "C" int PART(Handover *given) {
+    handover = *given;
+#else
 int main(int, char **) {
+#endif
     startSystem();
+#ifdef PART
+    note("Start %d of this game, %u KB of memory in use", handover.visit, unsigned(mallinfo().uordblks / 1024));
+#endif
     if (const char *problem = findFiles()) {
         showProblem(problem);
-        stopControllers();
+        stopControllers(true);
         stopSystem();
         return 0;
     }
-    if (!setjmp(closing)) {
+    const int left = setjmp(closing);
+    if (!left) {
         if (startParts()) runGame();
         while (true) { // Something couldn't start. The log says what
             tick();
             OSSleepTicks(OSMillisecondsToTicks(16));
         }
     }
-    stopParts();
+    stopParts(left == 1);
+#ifdef PART
+    *given = handover;
+    if (left > 1) {
+        noteStep("  put away");
+        return left - 1;
+    }
+#endif
     stopSystem();
     return 0;
 }

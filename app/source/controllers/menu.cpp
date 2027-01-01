@@ -5,6 +5,7 @@
 #include "choices.h"
 #include "draw.h"
 #include "gba-sound.h"
+#include "laundry.h"
 #include "players.h"
 #include "rumble.h"
 #include "second-pad.h"
@@ -31,6 +32,9 @@ static const struct {
     { "Remote Volume", &Choices::remoteVolume, {} }, // A bar instead of words
     { "Nintendo 3DS", &Choices::handhelds, { "Off", "On" } },
     { "Show FPS", &Choices::showSpeed, { "Off", "On" } },
+#ifndef GAME_NAVI
+    { "Link's Laundry", &Choices::laundry, { "Clean", "Extra Softener", "Wrong Basket" } },
+#endif
 };
 static const int COUNT = sizeof(options) / sizeof(*options);
 static_assert(COUNT <= MENU_LINES);
@@ -103,6 +107,12 @@ static void change(int by, bool around) {
         drawSharp(value);
         waitForPicture(2);
     }
+#ifndef GAME_NAVI
+    if (&value == &choices.laundry) {
+        changeLaundry();
+        waitForPicture(3);
+    }
+#endif
 }
 
 static void stayOpen() {

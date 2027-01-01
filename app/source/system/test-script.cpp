@@ -3,6 +3,7 @@
 #include <cstring>
 #include "adapter.h"
 #include "folder.h"
+#include "both.h"
 #include "game-names.h"
 #include "gba.h"
 #include "draw.h"
@@ -95,6 +96,7 @@ static void readLine(const char *line) {
     else if (is("pad 2")) padOnTv = 2;
     else if (is("pad")) padOnTv = 1;
     else if (is("wholegame")) test.wholeGame = true;
+    else if (sscanf(line, "laundry %u", &a) == 1) test.laundry = a;
     // Pictures, movies and sound
     else if (sscanf(line, "shot %u", &frame) == 1) pictures.add(frame);
     else if (sscanf(line, "replay %u", &a) == 1) test.replays = a;
@@ -105,6 +107,7 @@ static void readLine(const char *line) {
     else if (is("allsoft")) test.allSoft = true;
     else if (is("apart")) test.apart = true;
     else if (is("nomovies")) test.noMovies = true;
+    else if (sscanf(line, "language %u", &a) == 1) test.language = a;
     else if (is("oldmovies")) test.oldMovies = true;
     else if (is("wholemaps")) test.wholeMaps = true;
     // Speed, and the app itself
@@ -128,7 +131,9 @@ static void checkSubtraction() {
 }
 
 void readTestScript() {
-    FILE *f = fopen(APP_FOLDER "test.txt", "r");
+    char path[80] = OWN_FILE("test.txt");
+    if (handover.visit > 1) snprintf(path, sizeof(path), OWN_FILE("test-%d.txt"), handover.visit);
+    FILE *f = fopen(path, "r");
     if (!f) return;
     test.on = true;
     char line[100];
@@ -226,6 +231,9 @@ static void logThreads() {
 }
 
 void runTests() {
+#ifdef GAME_NAVI
+    if (graphicsFrames == 1500) startProfile(); // Of the seconds from then on in which pictures are left out
+#endif
 #ifdef CHECK_PICTURES
     for (Action &a : actions)
         if (a.frame && graphicsFrames >= a.frame) {
@@ -300,7 +308,8 @@ void capture() {
 }
 
 int pictureToSave(uint32_t within) {
-    return picturesSaved < pictures.count && graphicsFrames + within >= pictures.items[picturesSaved] ? picturesSaved + 1 : 0;
+    const int before = 20 * std::max(0, handover.visit - 1); // Those of the last time this game ran keep their numbers
+    return picturesSaved < pictures.count && graphicsFrames + within >= pictures.items[picturesSaved] ? before + picturesSaved + 1 : 0;
 }
 bool pictureSavedAt(uint32_t frame) {
     for (uint32_t p : pictures)

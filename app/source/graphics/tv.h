@@ -7,12 +7,13 @@ struct PartOf {
     float x0, y0, x1, y1;
 }; // From 0 to 1
 void showOnScreens(const PartOf &game);
+bool waitForScreens(); // Until all that were sent are shown, but not for long. Returns whether they are
 bool roomOnScreens(); // Whether showOnScreens wouldn't have to wait
 void refreshGbas(); // Shows the GBA screens in use without a new picture of the game
 void showMessage(const char *first, const char *second, int seconds, int player = -1); // On the TV for a while. Players from 0
 
 // The options menu, over the picture on both screens
-const int MENU_LINES = 9;
+const int MENU_LINES = 10;
 struct MenuLine {
     const char *name, *value;
     int level, most; // Shown as a bar if there's no value

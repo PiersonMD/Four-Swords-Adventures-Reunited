@@ -41,6 +41,7 @@ You need:
 - a Wii U with Aroma
 - an ISO of your own US, PAL or Japanese copy of the game
 - your own GBA bios
+- if you like, an ISO of your own Japanese copy too: it has a third game, Tetra's Trackers, which you can then play in English on the US and PAL versions
 
 None of those are included here, and you shouldn't ask for them.
 
@@ -73,6 +74,7 @@ This method has only been tested on my own Wii U, and with Firefox and Brave so 
 | `private/` | Your own disc, its code, saves and test results. **Never share this folder** |
 
 - [How it works](docs/how-it-works.md)
+- [What changed in each version](CHANGELOG.md)
 
 
 ## Other versions

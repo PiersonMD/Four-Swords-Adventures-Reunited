@@ -168,7 +168,7 @@ void saveGbaScreens(const char *path) {
 
 // --- Text ---
 
-static const int CHARACTERS = 97, ARROW_LEFT = 127, ARROW_RIGHT = 128; // From the space on
+static const int CHARACTERS = 101, ARROW_LEFT = 127, ARROW_RIGHT = 128; // From the space on. 129 to 132 are spade, heart, diamond and club
 struct Font { // As setup/make_letters.py writes it
     uint32_t height;
     struct {
@@ -466,6 +466,11 @@ static void waitForRoom() {
     const OSTime from = OSGetTime();
     for (int tries = 0; tries < 10 && int(screensWaiting()) >= 2; tries++) GX2WaitForVsync();
     drawStats.waitMicroseconds += OSTicksToMicroseconds(OSGetTime() - from);
+}
+
+bool waitForScreens() {
+    for (int tries = 0; tries < 12 && int(screensWaiting()) > 0; tries++) GX2WaitForVsync();
+    return int(screensWaiting()) <= 0;
 }
 
 static void finishScreens() {

@@ -11,7 +11,6 @@ static uint8_t *memory;
 static uint32_t firstFree = 0x4000;
 uint64_t nextSoundBlock = NEVER;
 static uint64_t blockTime = 0;
-static uint32_t message = 0;
 static void (*messageHandler)(void *) = nullptr;
 
 uint8_t *soundMemory() {
@@ -22,8 +21,12 @@ uint8_t *soundMemory() {
 // The game has three blocks in turns, and three more that it mixes into. When it's late, either of them would play a second time,
 // which crackles. But enough was sent ahead to wait for it a little
 static int16_t *lastBlock = nullptr;
-static int16_t *nextBlock() { return (int16_t *)(uint32_t(hw(0x5030)) << 16 | hw(0x5032)); }
+static int16_t *nextBlock() { return (int16_t *)((uint32_t(hw(0x5030)) << 16 | hw(0x5032)) & 0x7FFFFFFF); } // Navi Trackers adds the top bit
+#ifdef GAME_NAVI
+static bool blockReady() { return true; } // It has its next one ready long before
+#else
 static bool blockReady() { return nextBlock() != lastBlock && (gameWord(at::soundPlayed) + 1) % 3 != gameWord(at::soundWritten); }
+#endif
 
 bool soundBlockDue(uint64_t now) {
     static bool waited = false;
@@ -47,17 +50,20 @@ void startSoundBlock() {
     nextSoundBlock = std::max(nextSoundBlock + blockTime + std::clamp(change, -most, most), gameTime() - blockTime * 2);
 }
 
+#ifndef GAME_NAVI // Which has these in ax-chip.cpp
+static uint32_t message = 0;
 bool soundPartDone() {
     int part;
     if (!soundPartMixed(part)) return false;
     message = 0xFF00 | part;
     return true;
 }
-void soundChipMessage() {
+void soundChipMessage(uint32_t *) {
     hw(0x5004) = 0xF355; // A part of the frame is done
     hw(0x5006) = message;
     if (messageHandler) messageHandler(nullptr);
 }
+#endif
 
 extern "C" {
 // Its memory

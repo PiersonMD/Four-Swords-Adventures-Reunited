@@ -5,6 +5,8 @@
 - **NooDS** by Hydr8gon, and the Wii U version made from it by michyprima: the GBA emulator in `gba/`, with changes.
   GNU General Public License, see `gba/LICENSE`.
 - **fsa-decomp** by its contributors: where everything is in the game's program. CC0 1.0.
+- **Tetra's Trackers in English** by Venomalia, Darkshade, Stewmat and others: the [translation](https://gamebanana.com/mods/413831) of
+  Navi Trackers. The setup page has their changes, and takes the rest from the player's own disc. CC0 1.0.
 - **Dolphin** by the Dolphin Emulator Project: how the GameCube's graphics and sound chips work. `app/source/sound/mixer.h` is
   written after its `Zelda.cpp`, which is under the GNU General Public License, version 2 or later.
 - **wut** by its contributors: the libraries for Wii U apps. `app/source/graphics/screen.c` and `gfx_heap.h` come from it, with

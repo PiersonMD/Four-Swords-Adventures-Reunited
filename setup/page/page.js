@@ -3,7 +3,7 @@
 const BIOS_SIZE = 16384, BIOS_CRC = 0x81977335;
 const $ = id => document.getElementById(id);
 const folderPath = () => ['wiiu', 'apps', PACKAGE.game.folder];
-let disc = null, bios = null, own = null, pictures = null, busy = false;
+let disc = null, navi = null, bios = null, own = null, pictures = null, busy = false;
 
 function mark(id, good, text) {
     $(id + '-says').textContent = text;
@@ -16,7 +16,7 @@ function say(text, bad = false) {
 }
 function update() {
     $('to-card').disabled = $('to-zip').disabled = busy || !disc || !bios;
-    $('game').disabled = busy; // Another disc may need another app
+    $('game').disabled = $('navi').disabled = busy; // Another disc may need another app
 }
 
 // Anything unexpected is said on the page, or it would look as if nothing happens
@@ -44,9 +44,31 @@ $('game').onchange = async () => {
         PACKAGE = disc.package;
         $('folder').textContent = folderPath().join('/');
         mark('game', true, `${file.name}: this is the right game, the ${PACKAGE.game.region} version`);
+        showNavi();
         await showPictures();
     }
     catch (error) { disc = null; mark('game', false, 'This file can\'t be read. It may be incomplete. (' + error.message + ')'); }
+    finally { update(); }
+};
+
+// The Japanese disc has Navi Trackers itself. The others need it only for that
+function showNavi() {
+    const own = PACKAGE.game.id === Disc.naviId;
+    $('navi-pick').hidden = own;
+    $('navi-own').hidden = !own;
+}
+
+$('navi').onchange = async () => {
+    const file = $('navi').files[0];
+    if (!file) return;
+    navi = null; update();
+    try {
+        const chosen = new Disc(file), problem = await chosen.problem(true);
+        if (problem) return mark('navi', false, problem + ' You can go on without it.');
+        navi = chosen;
+        mark('navi', true, `${file.name}: this is the right disc. Navi Trackers will be in the game's menu`);
+    }
+    catch (error) { mark('navi', false, 'This file can\'t be read. It may be incomplete. (' + error.message + ')'); }
     finally { update(); }
 };
 
@@ -73,9 +95,12 @@ $('own').onchange = async () => {
 
 async function makeFiles() {
     say('Putting the app together…');
-    const app = await buildApp(await disc.program());
+    const own = PACKAGE.game.id === Disc.naviId, from = own ? disc : navi;
+    const app = await buildApp([await disc.program(), from && await from.program(true)]);
     if (!pictures) await showPictures();
-    return { 'four-swords.wuhb': await buildPackage(app, await pictureFiles(pictures)), 'gba_bios.bin': bios };
+    const files = { 'four-swords.wuhb': await buildPackage(app, await pictureFiles(pictures)), 'gba_bios.bin': bios };
+    if (navi && !own) files['english.bin'] = await englishFiles({ own: disc, navi });
+    return files;
 }
 
 async function work(job) {
@@ -91,7 +116,8 @@ $('to-zip').onclick = () => work(async () => {
     link.href = URL.createObjectURL(zip(Object.entries(files).map(([name, data]) => [[...folderPath(), name].join('/'), data])));
     link.download = PACKAGE.game.folder + '.zip';
     link.click();
-    say('Done. The zip doesn\'t include the game: unpack it onto the SD card, then copy your ISO into ' + folderPath().join('/') + ' too, unless it\'s there already.');
+    const both = navi && PACKAGE.game.id !== Disc.naviId;
+    say(`Done. The zip doesn't include the game: unpack it onto the SD card, then copy ${both ? 'both ISOs' : 'your ISO'} into ${folderPath().join('/')} too, unless ${both ? 'they\'re' : 'it\'s'} there already.`);
 });
 
 // Only some browsers let a page write to a folder, with permission
@@ -110,15 +136,18 @@ else $('to-card').onclick = () => work(async () => {
     };
     for (const [name, data] of Object.entries(files)) await write(name, data);
 
-    // The game last, as it's large. One that is there already with the same size is kept
-    const there = await folder.getFileHandle('game.iso').then(h => h.getFile()).catch(() => null);
-    if (there?.size !== disc.file.size) {
-        const out = await (await folder.getFileHandle('game.iso', { create: true })).createWritable(), piece = 8 << 20;
+    // The games last, as they're large. One that is there already with the same size is kept
+    const games = [['game.iso', disc.file, 'the game']];
+    if (files['english.bin']) games.push(['navi-trackers.iso', navi.file, 'the disc with Navi Trackers']);
+    for (const [name, file, what] of games) {
+        const there = await folder.getFileHandle(name).then(h => h.getFile()).catch(() => null);
+        if (there?.size === file.size) continue;
+        const out = await (await folder.getFileHandle(name, { create: true })).createWritable(), piece = 8 << 20;
         $('progress').hidden = false;
-        for (let at = 0; at < disc.file.size; at += piece) {
-            await out.write(disc.file.slice(at, at + piece));
-            $('progress').value = at / disc.file.size;
-            say(`Copying the game: ${Math.floor(at / disc.file.size * 100)}%`);
+        for (let at = 0; at < file.size; at += piece) {
+            await out.write(file.slice(at, at + piece));
+            $('progress').value = at / file.size;
+            say(`Copying ${what}: ${Math.floor(at / file.size * 100)}%`);
         }
         say('Finishing the copy. This can take a minute…');
         await out.close();

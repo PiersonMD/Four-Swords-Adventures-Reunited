@@ -27,6 +27,11 @@ extern int gbaFirst; // The one on the GamePad, which is always drawn at full sp
 extern int gbaRest; // Frames not drawn after each that is, while the player is on the TV
 extern int gbaRestInUse; // The same while their screen is in use, if the GBAs of its core take too long
 
+// How Link's sprites are drawn for each player. Clothes: the four colors he's known by, and four others. Null to leave them.
+// Block: instead of these, the 64 dots for a block of 8 by 8, each the number of a color from 1, or 0 for its own. Null if there are none for it
+typedef const uint8_t *(*GbaBlock)(int player, const uint32_t *rows);
+void gbaWear(const uint16_t (*clothes)[2][4], GbaBlock block, const uint16_t *const *colors);
+
 // For the reports and tests
 struct GbaStats {
     uint32_t frames, commands, unanswered, busyMicroseconds, drawn, pictureMicroseconds, turns;

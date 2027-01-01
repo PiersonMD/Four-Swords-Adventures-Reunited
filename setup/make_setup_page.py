@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Makes the setup page: one web page that turns someone's own copy of the game into the Wii U app.
 
-    setup/make_setup_page.py <page to write> <us, pal or jpn> <four-swords.rpx> <main.dol>...
+    setup/make_setup_page.py <page to write> <us, pal or jpn>,<four-swords.rpx>,<main.dol>,<framework.dol>[,<english-us.json>]...
 
-With the last three once for each release that the page is for. It picks the right one from the disc that someone chooses.
+With the last one once for each release that the page is for. The app is one with both games (`make both`): framework.dol is Navi Trackers,
+from the Japanese disc, and the .json has what is different in its English files (see english.py). It picks the right one from the disc that someone chooses.
 
 The finished app contains the game's program, moved to other addresses. That program can't be shared, so everything in
 the app that is the same as on the disc is taken out here, and the page puts it back from the disc of whoever uses it.
@@ -21,7 +22,8 @@ COMPRESSED, SYMBOLS = 0x08000000, 2
 # Where the pieces of the game's program are on a GameCube, and what they're called in the app (see embed.py)
 PIECES = {'us': [('game_code', 0x80003100, 0x8045BD00), ('game_extab', 0x80005600, 0x80021840), ('game_data', 0x8045BD00, 0x80544000)],
           'pal': [('game_code', 0x80003100, 0x804764C0), ('game_extab', 0x80005600, 0x800219A0), ('game_data', 0x804764C0, 0x80562000)],
-          'jpn': [('game_code', 0x80003100, 0x8045C8A0), ('game_extab', 0x80005600, 0x80021920), ('game_data', 0x8045C8A0, 0x8053AC00)]}
+          'jpn': [('game_code', 0x80003100, 0x8045C8A0), ('game_extab', 0x80005600, 0x80021920), ('game_data', 0x8045C8A0, 0x8053AC00)],
+          'navi': [('game_code', 0x80003100, 0x801F0BE0), ('game_extab', 0x80005600, 0x80006500), ('game_data', 0x801F0BE0, 0x803023A0)]}
 # The release of the game, the app's folder on the SD card, the movie that the pictures are from, and where the title is in it
 GAMES = {'us': {'id': 'G4SE01', 'region': 'US', 'folder': 'four-swords-reunited', 'movie': '4swords_title_us.thp', 'title': [104, 56]},
          'pal': {'id': 'G4SP01', 'region': 'PAL', 'folder': 'four-swords-reunited-pal', 'movie': '4swords_title_pal.thp', 'title': [104, 56]},
@@ -51,7 +53,7 @@ class App:
             name, address = struct.unpack_from('>2I', table, at)
             label = text[name:text.index(b'\0', name)].decode()
             if label in names:
-                found[label] = address
+                found.setdefault(label, []).append(address)
         return found
 
 
@@ -79,9 +81,9 @@ class Disc:
                 return struct.unpack_from('>I', self.file, at + address - start)[0]
 
 
-def take_out_game(app, disc, pieces):
-    contents = {i: bytearray(app.content(i)) for i in range(len(app.sections))}
-    places = app.symbols([name for name, _, _ in pieces])
+def take_out_game(app, contents, disc, pieces, which):
+    """Which: the app has these names once for the main game (0), and then for Navi Trackers (1)."""
+    places = {name: found[which] for name, found in app.symbols([name for name, _, _ in pieces]).items()}
     recipes, counts = [], [0, 0, 0]
     for name, first, end in pieces:
         number = next(i for i, s in enumerate(app.sections) if s[2] & 2 and s[1] == 1 and s[3] <= places[name] < s[3] + len(contents[i]))
@@ -114,30 +116,40 @@ def take_out_game(app, disc, pieces):
         packed = b''.join(struct.pack('>I', kind << 30 | length) for kind, length in runs)
         recipes.append({'section': number, 'start': start, 'address': first, 'runs': base64.b64encode(zlib.compress(packed, 9)).decode()})
     print(f'{counts[0]} words left to the disc, {counts[2]} halves of words, {counts[1]} of our own')
-    return contents, recipes
+    return recipes
 
 
-def make_package(release, rpx, program):
-    app, disc = App(rpx), Disc(program)
-    contents, recipes = take_out_game(app, disc, PIECES[release])
+def make_package(release, rpx, program, navi, english=None):
+    app = App(rpx)
+    contents = {i: bytearray(app.content(i)) for i in range(len(app.sections))}
+    whole = {i: bytes(c) for i, c in contents.items()}
+    programs = []
+    for which, path, pieces in (1, navi, PIECES['navi']), (0, program, PIECES[release]):
+        disc = Disc(pathlib.Path(path))
+        recipes = take_out_game(app, contents, disc, pieces, which)
+        programs.insert(0, {'size': len(disc.file), 'crc': zlib.crc32(disc.file), 'recipes': recipes})
+        if which:
+            without = {i: zlib.crc32(c) for i, c in contents.items() if c != whole[i]}
     table, = struct.unpack_from('>I', app.file, 32)
     return {
         'game': GAMES[release],
         'header': base64.b64encode(app.file[:table]).decode(),
         'sections': [{'header': list(s), 'content': base64.b64encode(zlib.compress(bytes(contents[i]), 9)).decode() if contents[i] else ''}
                      for i, s in enumerate(app.sections)],
-        'recipes': recipes,
         'package': package_layout(rpx.with_suffix('.wuhb')),
-        'program': {'size': len(disc.file), 'crc': zlib.crc32(disc.file)},
+        'programs': programs,
+        'checksWithoutNavi': without,
+        'english': json.loads(pathlib.Path(english).read_text()) if english else None,
     }
 
 
 def main():
     out, given = pathlib.Path(sys.argv[1]), sys.argv[2:]
-    packages = [make_package(release, pathlib.Path(rpx), pathlib.Path(program))
-                for release, rpx, program in zip(given[::3], given[1::3], given[2::3])]
+    packages = []
+    for release, rpx, *others in (g.split(',') for g in given):
+        packages.append(make_package(release, pathlib.Path(rpx), *others))
     page = (HERE / 'page/setup.html').read_text()
-    for name in ('style.css', 'disc.js', 'app.js', 'pictures.js', 'files.js', 'page.js'):
+    for name in ('style.css', 'disc.js', 'differences.js', 'app.js', 'pictures.js', 'files.js', 'page.js'):
         page = page.replace(f'/* {name} */', (HERE / 'page' / name).read_text())
     regions = [p['game']['region'] for p in packages]
     regions = ' or '.join([', '.join(regions[:-1])] * (len(regions) > 1) + regions[-1:]) # A, B or C
