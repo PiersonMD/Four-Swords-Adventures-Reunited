@@ -2,6 +2,8 @@
 
 *The Legend of Zelda: Four Swords Adventures* on the GameCube is hard to play: you need four people, four Game Boy Advances and four link cables. It was hard enough to do 15-20 years ago. This gets it running on a Wii U with none of that.
 
+**New in 1.2.0: Tetra's Trackers is in!** The third game mode only ever came out in Japan. Now you can start it from the game's own menu, and it's in English on the US and PAL versions. Those two also need an ISO of your own Japanese copy.
+
 ![Four players in Shadow Battle](docs/pictures/shadow-battle.jpg)
 
 The game is on the left of the TV, with each player's GBA screen next to it. When someone walks into a house or a cave, they show
